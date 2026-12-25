@@ -20,8 +20,8 @@ def check():
         raise RuntimeError("Missing OpenID signature support")
     for name in ("ui/index.html", "ui/style.css", "ui/logo.svg", "ui/icons.js",
                  "ui/app.js", "ui/review.js", "ui/dialogs.js", "ui/chart.js",
-                 "ui/hints.js", "ui/exam.js", "ui/notes.js", "ui/connection.js", "ui/router.js", "prompts/tao_de.md", "prompts/cham_bai.md",
-                 "prompts/giao_vien.md", "prompts/goi_y.md"):
+                 "ui/hints.js", "ui/exam.js", "ui/notes.js", "ui/connection.js", "ui/router.js", "prompts/exam_generation.md", "prompts/grading.md",
+                 "prompts/teacher_profile.md", "prompts/writing_hints.md"):
         if not (ROOT / name).is_file():
             raise RuntimeError(f"Missing {name}")
     with tempfile.TemporaryDirectory() as folder:

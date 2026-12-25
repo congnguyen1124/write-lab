@@ -1,4 +1,5 @@
 """Application actions. Only network operations run off the Cocoa main thread."""
+import hashlib
 import secrets
 
 from .ai import PlanTutor, Tutor
@@ -15,13 +16,30 @@ class Workspace:
         self.chat = ChatGPT(folder)
         self.vault = vault
         self.tutor_class = tutor_class
-        self.template_path = folder / "tao_de.md"
-        self.default_path = ROOT / "prompts/tao_de.md"
+        self.template_path = folder / "exam_generation.md"
+        self.default_path = ROOT / "prompts/exam_generation.md"
         self.files = {"exam": (self.template_path, self.default_path),
-                      "teacher": (folder / "giao_vien.md", ROOT / "prompts/giao_vien.md")}
-        for path, default in self.files.values():
-            if not path.exists():
-                path.write_text(default.read_text(encoding="utf-8"), encoding="utf-8")
+                      "teacher": (folder / "teacher_profile.md", ROOT / "prompts/teacher_profile.md")}
+        legacy_templates = {
+            "exam": ("tao_de.md", {
+                "fde9b6c4e48e2b122e922f2a5ca5500ac28a485695e1cc24fbe139c8baef5bb0",
+            }),
+            "teacher": ("giao_vien.md", {
+                "a48dd67d9cbfd54f23de4838b768dbd249329a1ade98943c060c65a8ed836bec",
+                "2f4eac97f6d642fe99ee5264791e1a18a2ef8ad21fb7742deebb9665fa5838dd",
+            }),
+        }
+        for kind, (path, default) in self.files.items():
+            if path.exists():
+                continue
+            old_name, stock_digests = legacy_templates[kind]
+            legacy_path = folder / old_name
+            content = default.read_bytes()
+            if legacy_path.is_file():
+                legacy_content = legacy_path.read_bytes()
+                if hashlib.sha256(legacy_content).hexdigest() not in stock_digests:
+                    content = legacy_content
+            path.write_bytes(content)
 
     def template(self, kind="exam"):
         path, default = self.files[kind]

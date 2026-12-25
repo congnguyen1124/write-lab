@@ -9,8 +9,8 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
 DEST = Path.home() / "Applications/WriteLab.app"
-TEACHER = Path.home() / "Library/Application Support/WriteLab/giao_vien.md"
-DEFAULT = Path("Contents/Resources/prompts/giao_vien.md")
+TEACHER = Path.home() / "Library/Application Support/WriteLab/teacher_profile.md"
+DEFAULT = Path("Contents/Resources/prompts/teacher_profile.md")
 PROGRAM = Path("Contents/MacOS/WriteLab")
 
 
@@ -61,7 +61,7 @@ def install(source, app, teacher, backup_root):
     # Keep personalised teaching profiles, including any edits made during the wait.
     if (previous / DEFAULT).exists() and teacher.exists() and not teacher.is_symlink():
         if teacher.read_bytes() == (previous / DEFAULT).read_bytes():
-            (backup / "giao_vien.md").write_bytes(teacher.read_bytes())
+            (backup / "teacher_profile.md").write_bytes(teacher.read_bytes())
             tmp = backup / "new-teacher.md"
             tmp.write_bytes((app / DEFAULT).read_bytes())
             tmp.replace(teacher)

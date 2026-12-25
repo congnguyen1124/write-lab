@@ -25,7 +25,7 @@ FLOW = """
  const end=item.timer.deadline;
  check(end>Date.now()+3590000 && end<=Date.now()+3600000,'one hour started');
  await dispatch('settings');await dispatch('template:teacher');
- check($('#template').value.includes('Cô An'),'teacher profile');
+ check($('#template').value.includes('WriteLab IELTS Writing Tutor'),'teacher profile');
  await dispatch('saveTemplate');closeDialog();
  check(item.timer.deadline===end,'clock while settings open');
  const beforeSample=nextId;

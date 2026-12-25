@@ -170,6 +170,20 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(self.w.action("demo", {})["grades"]["2"][0]["result"]["band"], 6.0)
         self.assertFalse(self.w.store.load()["grades"]["2"])
 
+    def test_renamed_templates_preserve_personal_edits(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            (path / "giao_vien.md").write_text("My edited teaching profile", encoding="utf-8")
+            (path / "tao_de.md").write_text("My legacy question brief", encoding="utf-8")
+            (path / "exam_generation.md").write_text("My newer question brief", encoding="utf-8")
+            upgraded = Workspace(path, MemoryVault(), MockTutor)
+            try:
+                self.assertEqual(upgraded.template("teacher"), "My edited teaching profile")
+                self.assertEqual((path / "teacher_profile.md").read_text(), "My edited teaching profile")
+                self.assertEqual(upgraded.template(), "My newer question brief")
+            finally:
+                upgraded.store.db.close()
+
     @patch("writelab.storage.now_ms")
     def test_single_deadline_reopen_and_expiry(self, clock):
         clock.return_value = 5000

@@ -1,14 +1,21 @@
-"""Exercise the real native view with disposable data. Run as a module."""
+"""Capture the native view with disposable data. Use --showcase for the README gallery."""
+import argparse
 import tempfile
 from pathlib import Path
 
 import AppKit as A
 import objc
+from WebKit import WKContentWorld
 from PyObjCTools import AppHelper
 
 from writelab.desktop import Desktop, run
+from writelab.demo import example
+from writelab.domain import SAMPLE
 from tests.test_writelab import MemoryVault, MockTutor
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--showcase", action="store_true")
+options = parser.parse_args()
 output = Path(tempfile.mkdtemp(prefix="writelab-ui-"))
 print(output, flush=True)
 steps = [
@@ -35,6 +42,15 @@ steps = [
     ('tiny',"""dispatch('hintToggle');void 0"""),
     ('submit',"""dispatch('timer');void 0"""),
 ]
+if options.showcase:
+    steps = [
+        ("task-1-workspace", "await dispatch('timer')"),
+        ("writing-hints", "await dispatch('task:2');await dispatch('hintToggle');await flush()"),
+        ("grading-feedback", "await dispatch('demo');await dispatch('rtab:fix');await dispatch('issue:0')"),
+        ("study-notes", "await dispatch('rtab:notes');await dispatch('noteGroup:expressions')"),
+        ("practice-history", "await dispatch('history')"),
+        ("gpt-connections", "await dispatch('settings');await dispatch('provider:9router')"),
+    ]
 
 
 class Preview(Desktop):
@@ -46,6 +62,22 @@ class Preview(Desktop):
         self.workspace.vault = MemoryVault()
         self.workspace.store.set_pref("provider", "api")
         self.workspace.tutor_class = MockTutor
+        if options.showcase:
+            self.window.setContentSize_((1280, 940))
+            self.workspace.store.set_pref("provider", "chatgpt")
+            store = self.workspace.store
+            item = store.load()
+            item["answers"]["1"][:2] = [
+                "The graph shows how the share of commuters cycling to work changed in three European cities between 2000 and 2020.",
+                "Overall, all three cities ended the period above their starting figures. Amsterdam led throughout, while Berlin consistently recorded the lowest share.",
+            ]
+            store.save(item["id"], item["revision"], item["answers"], item["elapsed"], "1")
+            essay = store.create(SAMPLE.model_copy(update={"title": "Cycling or public transport?"}), "sample", "")
+            grade = example()["grades"]["2"][0]
+            essay["answers"]["2"] = grade["answers"]
+            store.save(essay["id"], essay["revision"], essay["answers"], essay["elapsed"], "2")
+            store.add_grade(essay["id"], "2", grade["answers"], grade["result"], grade["target"], grade["model"])
+            store.set_pref("active", item["id"])
 
     def webView_didFinishNavigation_(self, view, nav):
         self.ready = True
@@ -69,7 +101,11 @@ class Preview(Desktop):
             if err:
                 print('JS ERROR',err, flush=True)
             AppHelper.callLater(.32,self.snapshot)
-        self.web.evaluateJavaScript_completionHandler_(js,completed)
+        if options.showcase:
+            self.web.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler_(
+                js, {}, None, WKContentWorld.pageWorld(), completed)
+        else:
+            self.web.evaluateJavaScript_completionHandler_(js, completed)
 
     @objc.python_method
     def snapshot(self):

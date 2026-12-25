@@ -9,7 +9,7 @@ from .domain import Exam, Grade, Hints, INSTRUCTIONS, MODELS, PracticeSet, ROOT,
 
 def teaching_instructions(action_file, teacher):
     if teacher is None:
-        teacher = (ROOT / "prompts/giao_vien.md").read_text(encoding="utf-8")
+        teacher = (ROOT / "prompts/teacher_profile.md").read_text(encoding="utf-8")
     rules = (ROOT / "prompts" / action_file).read_text(encoding="utf-8")
     return teacher + "\n\n" + rules
 
@@ -70,7 +70,7 @@ chart title under 75 characters, unit under 24 characters. Vary the values.
 Never supply an answer or include generic test instructions in task1/task2.
 
 For the two separate hint fields, follow this teaching profile and hint brief:
-""" + teaching_instructions("goi_y.md", teacher) + """
+""" + teaching_instructions("writing_hints.md", teacher) + """
 Apply the hint brief twice, independently. Both tasks are requested.
 Ground task1_hints in exam.task1 and the exact numbers and units in exam.chart.
 Ground task2_hints in every part of exam.task2. Give topic-specific examples.
@@ -92,10 +92,10 @@ reuse the illustrative facts from the teacher profile. Never write full essays."
         }
         if task == "1":
             payload["chart"] = exam.chart.model_dump()
-        return self.request(Hints, teaching_instructions("goi_y.md", teacher), payload, 6000)
+        return self.request(Hints, teaching_instructions("writing_hints.md", teacher), payload, 6000)
 
     def grade(self, exam: Exam, task: str, answers: list[str], target: float, teacher=None):
-        instructions = teaching_instructions("cham_bai.md", teacher)
+        instructions = teaching_instructions("grading.md", teacher)
         payload = {
             "task": f"Academic Writing Task {task}",
             "question": getattr(exam, "task" + task),
