@@ -1,0 +1,9 @@
+{
+  "name": "writelab-local-router",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "9router": "0.6.5",
+    "sql.js": "1.14.2"
+  }
+}

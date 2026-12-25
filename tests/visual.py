@@ -1,0 +1,93 @@
+"""Exercise the real native view with disposable data. Run as a module."""
+import tempfile
+from pathlib import Path
+
+import AppKit as A
+import objc
+from PyObjCTools import AppHelper
+
+from writelab.desktop import Desktop, run
+from tests.test_writelab import MemoryVault, MockTutor
+
+output = Path(tempfile.mkdtemp(prefix="writelab-ui-"))
+print(output, flush=True)
+steps = [
+    ('write','void 0'),
+    ('hints',"""dispatch('timer');dispatch('hintToggle');void 0"""),
+    ('paraphrase',"""dispatch('hintTab:paraphrases');void 0"""),
+    ('task2',"""document.querySelector('[data-action="task:2"]').click();void 0"""),
+    ('history',"""document.querySelector('[data-action="history"]').click();void 0"""),
+    ('review',"""document.querySelector('[data-action="demo"]').click();void 0"""),
+    ('vocabulary',"""dispatch('noteGroup:expressions');void 0"""),
+    ('grammar',"""dispatch('noteGroup:grammar');void 0"""),
+    ('compactNotes',"""dispatch('noteGroup:issues');void 0"""),
+    ('filter',"""document.querySelector('[data-action="crit:GR"]').click();void 0"""),
+    ('settings',"""document.querySelector('[data-action="settings"]').click();void 0"""),
+    ('router',"""dispatch('provider:9router');void 0"""),
+    ('routerCustom',"""$('#router-location').value='custom';$('#router-location').onchange();void 0"""),
+    ('login',"""dispatch('provider:chatgpt');void 0"""),
+    ('connected',"""settings.profiles=[{id:'123456',email:'learner@example.com',plan:true,connected:true,
+        selected:'gpt-test',models:[{id:'gpt-test',name:'GPT Test'}]}];draftProfile=settings.profile='123456';
+        settings.provider='chatgpt';settingsForm();void 0"""),
+    ('teacher',"""dispatch('template:teacher');void 0"""),
+    ('new',"""closeDialog();newDialog();void 0"""),
+    ('small',"""closeDialog();task=item.current='1';renderWrite();void 0"""),
+    ('tiny',"""dispatch('hintToggle');void 0"""),
+    ('submit',"""dispatch('timer');void 0"""),
+]
+
+
+class Preview(Desktop):
+    background_test = True
+    pos = 0
+
+    def applicationDidFinishLaunching_(self, event):
+        objc.super(Preview,self).applicationDidFinishLaunching_(event)
+        self.workspace.vault = MemoryVault()
+        self.workspace.store.set_pref("provider", "api")
+        self.workspace.tutor_class = MockTutor
+
+    def webView_didFinishNavigation_(self, view, nav):
+        self.ready = True
+        AppHelper.callLater(.55, self.step)
+
+    @objc.python_method
+    def step(self):
+        if self.pos == len(steps):
+            self.window.orderOut_(None)
+            A.NSApp.stop_(None)
+            AppHelper.stopEventLoop()
+            return
+        name, js = steps[self.pos]
+        if name == 'compactNotes':
+            self.window.setContentSize_((865,675))
+        if name == 'small':
+            self.window.setContentSize_((1130,730))
+        if name == 'tiny':
+            self.window.setContentSize_((875,655))
+        def completed(_,err):
+            if err:
+                print('JS ERROR',err, flush=True)
+            AppHelper.callLater(.32,self.snapshot)
+        self.web.evaluateJavaScript_completionHandler_(js,completed)
+
+    @objc.python_method
+    def snapshot(self):
+        name = steps[self.pos][0]
+        def info(v,err):
+            print(name,v,err,flush=True)
+        self.web.evaluateJavaScript_completionHandler_(
+            """JSON.stringify([document.body.innerText.slice(0,80),...['.prompt-body','.fields','.editor-bottom'].map(s=>{let n=document.querySelector(s);return n?[n.clientHeight,n.scrollHeight,n.clientWidth,n.scrollWidth]:null;})])""",info)
+        def complete(img,err):
+            if not err:
+                data=A.NSBitmapImageRep.imageRepWithData_(img.TIFFRepresentation())
+                data.representationUsingType_properties_(A.NSBitmapImageFileTypePNG,{}).writeToFile_atomically_(str(output/(name+'.png')),True)
+            else:
+                print(err,flush=True)
+            self.pos+=1
+            AppHelper.callLater(.05,self.step)
+        self.web.takeSnapshotWithConfiguration_completionHandler_(None,complete)
+
+
+if __name__ == '__main__':
+    run(Preview,output/'db')
