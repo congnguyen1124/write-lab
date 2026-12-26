@@ -30,7 +30,13 @@ merely announce what the essay will discuss.
 
 ## Task 1
 
-- Introduce the visual with “The chart compares … in terms of …” or “The
+- For processes, introduce the sequence with “The diagram illustrates how …”.
+  Group related stages and use the passive when the actor is unknown. Make the
+  return to the starting point clear in a cycle.
+- For maps, compare areas using precise directions and landmarks. Distinguish
+  completed work from proposed changes. Use “was replaced by” or “remained
+  unchanged” when accurate.
+- For numerical tasks, introduce the visual with “The chart compares … in terms of …” or “The
   line graph shows how … changed between … and …”. Identify the correct
   visual, dates and units.
 - Use “Overall, …” to introduce two main features. Limit conclusions to

@@ -15,6 +15,9 @@ from tests.test_writelab import MemoryVault, MockTutor
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--showcase", action="store_true")
+parser.add_argument("--features", action="store_true")
+parser.add_argument("--diagrams", action="store_true")
+parser.add_argument("--task2", action="store_true")
 options = parser.parse_args()
 output = Path(tempfile.mkdtemp(prefix="writelab-ui-"))
 print(output, flush=True)
@@ -53,6 +56,54 @@ if options.showcase:
     ]
 
 
+if options.features:
+    steps = [
+        ("history-cards", "await dispatch('history');await dispatch('historyTask:1')"),
+        ("versions", "await dispatch('versions:0')"),
+        ("chart-feedback", "closeDialog();await dispatch('result:1:1')"),
+        ("band-rewrite", "await dispatch('rtab:rewrite');$('.learn').scrollIntoView({block:'center'});$('.learn').click()"),
+        ("correction", "await dispatch('demo');await dispatch('rtab:fix');$('#anchor-1').scrollIntoView({block:'center'});$('#anchor-1').click()"),
+        ("find-highlight", """hideDetail();pageFind.open();const find=$('#page-find input');
+            find.value='public transport';find.dispatchEvent(new Event('input'));"""),
+        ("import-find", """await dispatch('intake');
+            const put=(id,v)=>{const area=$(id);area.value=v;area.dispatchEvent(new Event('input'))};
+            put('#external-question',item.exam.task2);put('#external-essay',item.grades['1'][0].result.rewrite.join('\\n\\n'));
+            pageFind.open();const find=$('#page-find input');find.value='market';find.dispatchEvent(new Event('input'));"""),
+        ("display", """await dispatch('settings');$('#language').value='en';await changeAppearance();
+            $('#theme').value='dark';await changeAppearance()"""),
+        ("import-dark", "closeDialog()"),
+        ("dark-compact", "await dispatch('result:1:1')"),
+        ("dark-write", "await dispatch('practice')"),
+        ("dark-versions", "await dispatch('history');await dispatch('versions:0')"),
+        ("dark-review", "closeDialog();await dispatch('demo');await dispatch('rtab:fix')"),
+    ]
+
+
+if options.diagrams:
+    steps = [
+        ("choose-process", "await dispatch('new');$('#kind').value='process';$('#kind').onchange()"),
+        ("process", "await dispatch('generate')"),
+        ("process-zoom", "await dispatch('zoom')"),
+        ("map", "closeDialog();await dispatch('new');$('#kind').value='map';await dispatch('generate')"),
+        ("map-zoom", "await dispatch('zoom')"),
+        ("map-data", "await dispatch('switchBig')"),
+        ("history-visuals", "closeDialog();await dispatch('history');await dispatch('historyTask:1')"),
+        ("compact-map", "await dispatch('open:3:1');document.documentElement.dataset.theme='dark'"),
+        ("compact-process", "await dispatch('open:2:1')"),
+    ]
+
+
+if options.task2:
+    steps = [
+        ("both", "await dispatch('new');$('#kind').value='map';$('#essay-kind').value='discussion';$('#essay-kind').onchange()"),
+        ("solo", """$('[data-mode="task2"]').click();$('#topic').value='Urban transport'"""),
+        ("solo-writing", "await dispatch('generate')"),
+        ("solo-hints", "await dispatch('hintToggle')"),
+        ("solo-en", """await dispatch('settings');$('#language').value='en';$('#theme').value='dark';
+                    await changeAppearance();closeDialog();await dispatch('new');$('[data-mode="task2"]').click()"""),
+    ]
+
+
 class Preview(Desktop):
     background_test = True
     pos = 0
@@ -62,7 +113,9 @@ class Preview(Desktop):
         self.workspace.vault = MemoryVault()
         self.workspace.store.set_pref("provider", "api")
         self.workspace.tutor_class = MockTutor
-        if options.showcase:
+        if options.diagrams or options.task2:
+            self.window.setContentSize_((1280, 940))
+        if options.showcase or options.features:
             self.window.setContentSize_((1280, 940))
             self.workspace.store.set_pref("provider", "chatgpt")
             store = self.workspace.store
@@ -77,6 +130,16 @@ class Preview(Desktop):
             essay["answers"]["2"] = grade["answers"]
             store.save(essay["id"], essay["revision"], essay["answers"], essay["elapsed"], "2")
             store.add_grade(essay["id"], "2", grade["answers"], grade["result"], grade["target"], grade["model"])
+            if options.showcase:
+                for title, kind, question in (
+                    ("Funding for the Arts", "Opinion", "Some people believe that governments should spend less on the arts and more on public services. To what extent do you agree or disagree?"),
+                    ("Flexible Working Hours", "Advantages and disadvantages", "Many employers now allow people to choose their working hours. Do the advantages of this development outweigh the disadvantages?"),
+                ):
+                    store.create(SAMPLE.model_copy(update={"title": title, "essay_type": kind, "task2": question}),
+                                 "example", "")
+            if options.features:
+                for elapsed in (934,1125):
+                    store.add_grade(item["id"], "1", item["answers"]["1"], grade["result"], grade["target"], grade["model"], elapsed)
             store.set_pref("active", item["id"])
 
     def webView_didFinishNavigation_(self, view, nav):
@@ -91,17 +154,19 @@ class Preview(Desktop):
             AppHelper.stopEventLoop()
             return
         name, js = steps[self.pos]
-        if name == 'compactNotes':
+        if name in ('compactNotes','dark-compact'):
             self.window.setContentSize_((865,675))
         if name == 'small':
             self.window.setContentSize_((1130,730))
-        if name == 'tiny':
+        if name in ('tiny', 'compact-map'):
             self.window.setContentSize_((875,655))
         def completed(_,err):
             if err:
                 print('JS ERROR',err, flush=True)
-            AppHelper.callLater(.32,self.snapshot)
-        if options.showcase:
+            # Allow the transient creation toast to fade before capturing the diagrams.
+            delay = 3.2 if name in ("process", "map", "solo-writing") else .32
+            AppHelper.callLater(delay, self.snapshot)
+        if options.showcase or options.features or options.diagrams or options.task2:
             self.web.callAsyncJavaScript_arguments_inFrame_inContentWorld_completionHandler_(
                 js, {}, None, WKContentWorld.pageWorld(), completed)
         else:

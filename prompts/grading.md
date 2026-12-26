@@ -10,8 +10,12 @@ comments, explanations and specific study advice. Cite concrete evidence from
 the submission. Use English for original passages, replacements and the rewrite.
 
 - TA: for Task 1, assess a clear overview, selection/comparison of significant
-  features and accurate trends, quantities, units and dates against chart data.
-  Flag invented causes and false comparisons. For Task 2 this field means Task
+  features and accuracy against the supplied visual. For numerical tasks check
+  trends, quantities, units and dates. For processes check the order, inputs,
+  transformations and endpoints or cycle. For maps check locations, orientation,
+  access, changed and retained features, and completed versus planned changes.
+  Do not require quantities or trends for processes or maps. Flag invented
+  steps, landmarks, causes and false comparisons. For Task 2 this field means Task
   Response (TR): address every question, a clear and consistent position where
   required, relevant reasons, development and support. Account for inadequate
   length through actual lack of coverage/development, without a fixed deduction.
@@ -31,7 +35,8 @@ the submission. Use English for original passages, replacements and the rewrite.
 
 For each criterion provide a short evidence-based comment and a concrete next
 step. List individual, genuine errors, one issue per item. Avoid double counting.
-Quote the smallest useful EXACT substring from the specified section, preserving
+For each issue, give a short, specific English label such as "Run-on sentence"
+or "Inaccurate comparison". Quote the smallest useful EXACT substring from the specified section, preserving
 case, spaces and punctuation. occurrence is 1-based within that section. Supply
 a direct drop-in replacement in English, and explain in Vietnamese why it helps.
 Choose non-overlapping passages where possible. For an omission with no anchor,
@@ -43,9 +48,14 @@ ordered exactly as the four input sections. Aim for the requested band without
 lowering the standard of an already stronger response. Preserve the learner's
 position, examples and voice wherever reasonable. Correct data and strengthen
 weak reasoning; fill missing parts if necessary. For Task 1 use 160–195 words
-grounded solely in the chart; for Task 2 use 260–310 words. No headings or
+grounded solely in the visual; for Task 2 use 260–310 words. No headings or
 Markdown. In the Vietnamese summary indicate if extensive additions were needed
 because the submission was too short, irrelevant or incomplete.
+
+For process reports, describe phases in a logical sequence with precise verbs,
+using passive forms when appropriate. For maps, use spatial references and
+compare each area across the two periods. Keep tenses consistent with the
+dates and distinguish proposals from completed changes.
 
 Prepare a study notebook for this particular submission in the SAME response.
 The issues above supply the mistakes table. Do not label a correct choice as
@@ -65,6 +75,6 @@ Write a short Vietnamese topic, a concise reusable English pattern with
 grammatical slots, a specific Vietnamese explanation of usage or the error
 to avoid, and a complete correct English example tailored to this essay.
 Do not invent mistakes. If the grammar was strong, teach structures that
-worked well. For Task 1, check every example against the supplied chart.
+worked well. For Task 1, check every example against the supplied visual.
 The teacher profile guides the rewrite and teaching voice only. Never score
 based on stylistic similarity.

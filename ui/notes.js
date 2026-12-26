@@ -1,6 +1,6 @@
 // The grade itself is immutable. Only per-attempt review ticks are stored separately.
-const noteLabels={issues:'Lỗi cần sửa', expressions:'Từ vựng & collocations', grammar:'Ngữ pháp'};
-const kindsOfWord={word:'Từ',phrase:'Cụm từ',collocation:'Collocation'};
+const noteLabels={get issues(){return tr('issues');}, get expressions(){return tr('vocab');}, get grammar(){return tr('grammar');}};
+const kindsOfWord={get word(){return tr('word');},get phrase(){return tr('phrase');},collocation:'Collocation'};
 let noteGroup='issues';
 
 function notebook(result){
@@ -23,7 +23,7 @@ function notebook(result){
       topic:x.section,original:x.original,explanation:x.explanation,example:x.replacement,
     }));
     if(!grammar.length && result.scores.GR.advice)grammar.push({
-      topic:'Lưu ý của giáo viên',pattern:'',explanation:result.scores.GR.advice,example:'',
+      topic:tr('teacherNote'),pattern:'',explanation:result.scores.GR.advice,example:'',
     });
   }
   return {issues,expressions,grammar};
@@ -32,17 +32,17 @@ function noteProgress(groups,grade){
   const all=Object.entries(groups).flatMap(([key,rows])=>rows.map((_,i)=>key+'-'+i));
   const checked=new Set(grade.reviewed||[]);
   const done=all.filter(k=>checked.has(k)).length;
-  return `<progress aria-label="Tiến độ ôn tập" max="${all.length||1}" value="${done}"></progress>Đã ôn ${done}/${all.length}`;
+  return `<progress aria-label="${tr('studyProgress')}" max="${all.length||1}" value="${done}"></progress>${tr('reviewed')} ${done}/${all.length}`;
 }
 function noteCells(group,note,i){
   if(group==='issues'){
-    return `<td><button class="note-location ${note.criterion}" data-action="findIssue:${i}" title="Xem lỗi trong bài viết">
-      <span class="tag">${code(note.criterion)}</span>${esc(note.section)}${icon('arrow',14)}</button>${note.original?`<div class="note-original" lang="en">${esc(note.original)}</div>`:'<em>Thiếu ý</em>'}</td>
+    return `<td><button class="note-location ${note.criterion}" data-action="findIssue:${i}" title="${tr('viewIssue')}">
+      <span class="tag">${code(note.criterion)}</span>${esc(note.section)}${icon('arrow',14)}</button>${note.original?`<div class="note-original" lang="en">${esc(note.original)}</div>`:`<em>${tr('missingPoint')}</em>`}</td>
       <td class="note-correction" lang="en">${esc(note.replacement)}</td>
       <td>${esc(note.explanation)}</td>`;
   }
   if(group==='expressions'){
-    const kind=kindsOfWord[note.kind]||(note.legacy?'Cách sửa':'Cụm từ');
+    const kind=kindsOfWord[note.kind]||(note.legacy?tr('correction'):tr('phrase'));
     return `<td><strong lang="en">${esc(note.phrase)}</strong><span class="note-kind">${esc(kind)}</span></td>
       <td>${esc(note.meaning)}</td><td class="note-example" lang="en">${esc(note.example||'—')}</td>`;
   }
@@ -52,29 +52,29 @@ function noteCells(group,note,i){
 function notesHTML(g){
   const groups=notebook(g.result);
   const headings={
-    issues:['Bài gốc','Cách sửa','Vì sao cần sửa'],
-    expressions:['Từ và cụm từ','Nghĩa và cách dùng','Ví dụ'],
-    grammar:['Cấu trúc','Điểm cần chú ý','Ví dụ đúng']
+    issues:[tr('original'),tr('correction'),tr('reason')],
+    expressions:[tr('expressions'),tr('usageNotes'),tr('example')],
+    grammar:[tr('pattern'),tr('notice'),tr('correctExample')]
   };
   const zero={
-    issues:'Bài này không có lỗi được đánh dấu.',
-    expressions:'Lần chấm này chưa có ghi chú từ vựng.',
-    grammar:'Lần chấm này chưa có ghi chú ngữ pháp.'
+    issues:tr('noErrors'),
+    expressions:tr('noVocab'),
+    grammar:tr('noGrammar')
   };
   const rows=groups[noteGroup];
   const checked=new Set(g.reviewed||[]);
   return `<section class="card notes-book">
-    <div class="notes-head"><h2>${icon('book',21)}Ghi chú ôn tập</h2><div class="grow"></div>
+    <div class="notes-head"><h2>${icon('book',21)}${tr('studyNotes')}</h2><div class="grow"></div>
       <span id="notes-progress">${noteProgress(groups,g)}</span>
-      <button class="secondary" data-action="copyNotes">${icon('copy',16)}Sao chép tất cả</button>
+      <button class="secondary" data-action="copyNotes">${icon('copy',16)}${tr('copyAll')}</button>
     </div>
     <div class="notes-groups">${Object.keys(noteLabels).map(k=>`<button data-action="noteGroup:${k}" aria-pressed="${noteGroup===k}">${noteLabels[k]} <span>${groups[k].length}</span></button>`).join('')}</div>
     ${rows.length?`<table class="notes-table ${noteGroup}"><colgroup><col class="tick"><col class="term"><col class="use"><col></colgroup>
-      <thead><tr><th scope="col" aria-label="Đã ôn">${icon('check',17)}</th>${headings[noteGroup].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+      <thead><tr><th scope="col" aria-label="${tr('reviewed')}">${icon('check',17)}</th>${headings[noteGroup].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((note,i)=>{
         const key=noteGroup+'-'+i;
         return `<tr class="${checked.has(key)?'reviewed':''}"><td><input type="checkbox" class="note-check" data-note="${key}"
-          aria-label="Đã ôn ${noteLabels[noteGroup]}, dòng ${i+1}" ${checked.has(key)?'checked':''}></td>${noteCells(noteGroup,note,i)}</tr>`;
+          aria-label="${tr('reviewed')} ${noteLabels[noteGroup]}${tr('row')} ${i+1}" ${checked.has(key)?'checked':''}></td>${noteCells(noteGroup,note,i)}</tr>`;
       }).join('')}</tbody></table>`:`<div class="empty">${zero[noteGroup]}</div>`}
   </section>`;
 }
@@ -83,11 +83,11 @@ function notesText(){
   const lines=[`${activeExam().title} · Task ${taskOfReview()} · Band ${asBand(g.result.band)}`];
   for(const [group,notes] of Object.entries(data)){
     lines.push('',noteLabels[group].toUpperCase());
-    if(!notes.length)lines.push('Không có mục nào.');
+    if(!notes.length)lines.push(tr('noEntries'));
     notes.forEach((n,i)=>{
       const tick=(g.reviewed||[]).includes(group+'-'+i)?'[x]':'[ ]';
-      if(group==='issues')lines.push(`${tick} ${code(n.criterion)} · ${n.section} · ${n.original||'Thiếu ý'} → ${n.replacement}`,'    '+n.explanation);
-      else if(group==='expressions')lines.push(`${tick} ${n.phrase} (${kindsOfWord[n.kind]||(n.legacy?'Cách sửa':'Cụm từ')}) — ${n.meaning}`);
+      if(group==='issues')lines.push(`${tick} ${code(n.criterion)} · ${n.section} · ${n.original||tr('missingPoint')} → ${n.replacement}`,'    '+n.explanation);
+      else if(group==='expressions')lines.push(`${tick} ${n.phrase} (${kindsOfWord[n.kind]||(n.legacy?tr('correction'):tr('phrase'))}) — ${n.meaning}`);
       else lines.push(`${tick} ${n.topic}${n.pattern?' · '+n.pattern:''}`,'    '+n.explanation);
       if(n.example)lines.push('    '+n.example);
     });

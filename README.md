@@ -1,6 +1,6 @@
 # WriteLab for macOS
 
-WriteLab is a desktop app for IELTS Academic Writing. Practise both tasks in a shared 60-minute session, then review highlighted corrections, a target-band rewrite and study notes organised around your own essay.
+WriteLab runs on macOS and in a local browser. Practise a complete 60-minute IELTS Academic Writing test or a standalone 40-minute Task 2 essay, then review corrections, a target-band rewrite and study notes.
 
 ![WriteLab Task 1 workspace with an interactive line chart, writing sections and the shared exam timer](docs/screenshots/task-1-workspace.png)
 
@@ -14,7 +14,11 @@ python3.12 -m venv .venv
 .venv/bin/python main.py
 ```
 
-The interface is in Vietnamese. This guide gives both the button labels and their English meanings. Try the included Task 1 and Task 2 questions, or open **Lịch sử → Xem bài chấm mẫu** (History → View sample review) to explore scoring and corrections offline.
+To use the same local workspace in a browser, run `.venv/bin/python web.py` from the project folder. Leave Terminal open and press **Control+C** to stop the server. Opening the app icon continues to launch the native window. See [Browser setup and shared data](docs/WEB.md) for the full guide.
+
+WriteLab starts in Vietnamese. Open **Cài đặt** (Settings) with **⌘,** and choose **English** under **Ngôn ngữ** (Language). Select Light, Dark or System under Theme. Both preferences take effect immediately and are saved independently of your GPT connection. The interface uses [vi.json](ui/vi.json) and [en.json](ui/en.json). Switching languages leaves your writing, questions and teacher feedback unchanged.
+
+Try the included Task 1 and Task 2 questions, or open **Lịch sử → Xem bài chấm mẫu** (History → View sample review) to explore scoring and corrections offline.
 
 ## Connect a GPT model
 
@@ -43,28 +47,48 @@ The local server runs at `127.0.0.1:20128` on demand and stops when WriteLab qui
 
 ![9Router settings in WriteLab with connection, model selection and testing controls](docs/screenshots/gpt-connections.png)
 
-## Practise both writing tasks
+## Generate a writing prompt
 
-1. Click **Tạo đề mới** (New practice set) or press **⌘N**. Enter an optional topic such as *Urban transport*, then choose a line chart, grouped bar chart, table or a random format. WriteLab creates both tasks and prepares hints in the same request.
-2. Click **Bắt đầu** (Start). Typing or importing an essay also starts the shared timer. The countdown continues while you switch tasks, close the app or put the Mac to sleep. Drafts save automatically. Press **⌘S** to save immediately.
-3. Open **Gợi ý** (Hints) for ideas and prompt paraphrases. Showing and hiding prepared hints works offline. Click **Gửi** (Send) only if you want to ask GPT a follow-up question.
-4. Click **Nộp bài** (Submit) to end early. At expiry, WriteLab saves both tasks as submitted. **Xem bài** (View submission) opens the saved texts and lets you grade either task. Choose **Làm lại đề** (Retake) for a fresh session with the same questions.
+1. Click **Tạo đề mới** (New test). Choose **Task 1 + Task 2** for a complete 60-minute practice test or **Chỉ Task 2** (Task 2 only) for a 40-minute essay.
+2. Enter an optional topic such as *Urban transport*. Choose the Task 2 format or leave it on **Random**. The seven choices cover opinion, discussion, advantages and disadvantages, outweigh questions, problems and solutions, two-part questions, and positive or negative developments. The form previews a typical question for each format.
+3. For a full test, choose a line graph, grouped bar chart, table, process diagram, pair of maps or random visual for Task 1. In Task 2 only mode, **Create Task 2** generates just the essay question and its hints in one request. It opens the four-part editor and appears only in Task 2 history.
+4. Click **Bắt đầu** (Start) or begin writing to start the countdown. The deadline stays the same if you switch tasks, quit the app or put the Mac to sleep. Drafts save automatically. Press **⌘S** to save immediately.
+5. Open **Gợi ý** (Hints) for ideas and prompt paraphrases. Showing and hiding prepared hints works offline. Click **Gửi** (Send) only if you want to ask GPT a follow-up question.
+6. Click **Nộp bài** (Submit) to end early. At expiry, WriteLab saves a separate submission. **Xem bài** (View submission) opens the saved text for grading. **Làm lại đề** (Retake) starts a fresh session with the same prompt and duration.
+
+![Creating a standalone Task 2 discussion question](docs/screenshots/task-2-creator.png)
 
 | Task | Writing sections | Suggested time | Minimum words |
 | --- | --- | --- | --- |
 | Task 1 | Introduction, Overview, Body 1, Body 2 | 20 minutes | 150 |
 | Task 2 | Introduction, Body 1, Body 2, Conclusion | 40 minutes | 250 |
 
+**Process diagram** shows a linear sequence or a cycle. Follow the arrows, read each annotation and use **View stage list** to check the order. For a cycle, the final stage leads back to the first.
+
+The **Maps** format shows one area at two different times. The second plan can show a proposed change. Select the expand icon on the visual to see both plans side by side on wide screens. Use **Compare locations** to check each site and road junction. Hints and grading use the same stage and location data as the diagrams.
+
+| Process diagram | Maps |
+| --- | --- |
+| [![A glass bottle recycling process with numbered stages](docs/screenshots/task-1-process.png)](docs/screenshots/task-1-process.png) | [![Two maps comparing Westford in 2000 and 2025](docs/screenshots/task-1-maps.png)](docs/screenshots/task-1-maps.png) |
+
 Hover over a chart to inspect values and use **Xem bảng số liệu** (View data table) to read the exact figures. The paper icon by the word count imports an essay split into four paragraphs. The expand icon opens focus mode.
 
 ![Task 2 with a writing outline and the on-demand hints panel](docs/screenshots/writing-hints.png)
+
+## Grade your own Task 2 essay
+
+Open **Chấm bài** (Grade essay) in the top navigation. Paste the English question in the left field and the complete essay in the right field. You can paste any number of paragraphs. Click **Save** to add it to Task 2 history or **Grade essay** to save and review it. Confirm the grading request to send your work to the selected provider.
+
+Imported essays are untimed and independent of practice sets. Your existing practice timer continues in the background. **Practice** returns to that set. Each saved imported essay keeps its question for subsequent grading attempts. Choose **New essay** to enter a different question.
 
 ## Grade, revise and study
 
 Click **Chấm bài** (Grade essay) below the writing area to grade the current draft, or grade the submitted version from **Xem bài**. WriteLab estimates bands for Task Achievement or Task Response, Coherence and Cohesion, Lexical Resource, and Grammatical Range and Accuracy. Each task band averages its four criteria. The combined estimate weights Task 2 twice as heavily as Task 1 and uses the latest grades for each task. [IELTS Academic Writing format](https://ielts.org/take-a-test/test-types/ielts-academic-test/ielts-academic-format-writing)
 
-- **Sửa từng lỗi** (Corrections) highlights original passages. Click a criterion to filter, select a highlight to read the explanation, or use **Thử thay trong bài** to preview a correction. **Dùng làm bản nháp** applies previewed corrections to your draft after confirmation.
-- **Gợi ý nâng band** (Band improvement) gives a next step for each criterion. **Bài viết band …** opens the English rewrite for your target band.
+The original question is visible across review tabs. For Task 1, check figures, process stages or map features alongside your work. You can switch to the corresponding text view or enlarge the visual. **Hide question** makes more space for the review.
+
+- **Sửa từng lỗi** (Corrections) highlights original passages. Click a criterion to filter, click a highlight to see the explanation and proposed replacement in context, or use **Thử thay trong bài** to preview a correction. **Dùng làm bản nháp** applies previewed corrections to your draft after confirmation.
+- **Gợi ý nâng band** (Band improvement) gives a next step for each criterion. **Bài viết band …** opens the English rewrite for your target band. Click a highlighted expression to see its meaning and an example.
 - **Ghi chú** (Study notes) groups issues, vocabulary and collocations, and grammar. Check off items as you study them or copy the full set. WriteLab saves your progress for each grading attempt.
 
 ![Grading view with criterion bands, highlighted passages and suggested corrections](docs/screenshots/grading-feedback.png)
@@ -73,7 +97,13 @@ Click **Chấm bài** (Grade essay) below the writing area to grade the current 
 
 ## Find past work and customise prompts
 
-Open **Lịch sử** (History) or press **⌘Y**. Search by title, topic, question or essay text. Choose **Viết tiếp** to resume a draft or **Xem kết quả** to revisit a grade. Use **Lần chấm** to switch between grading attempts.
+Open **Lịch sử** (History) or press **⌘Y**. Choose Task 1 or Task 2 and search by title, topic, question or essay text. Click a question card to see its drafts, submissions and grades. Writing time covers the time spent in the active editor during a timed session. A dash means that no duration was recorded.
+
+- **Xem lại** (Review) opens the selected version with its scores and study progress.
+- **Viết lại** (Rewrite) starts a fresh attempt from a blank page or a copy of the selected text.
+- **Chấm lại** (Regrade) grades the selected snapshot again using your current model and target. The existing grades and current draft are preserved.
+
+Use **⌘F** to find text on the current page, including inside writing fields. Select a phrase first to search for it immediately. The active match has an orange outline. Search tolerates extra spaces, Vietnamese text without accents and curly or straight apostrophes. Press **Return** or **⌘G** for the next match, **Shift + Return** or **⇧⌘G** for the previous match, and **Esc** to close.
 
 ![Practice history showing saved drafts and a sample result](docs/screenshots/practice-history.png)
 
@@ -81,14 +111,14 @@ Edit the exam brief and teacher style from Settings or open the local copies in 
 
 | Bundled prompt | Purpose |
 | --- | --- |
-| [exam_generation.md](prompts/exam_generation.md) | Practice questions, chart data and topic selection |
+| [exam_generation.md](prompts/exam_generation.md) | Practice questions, visual formats and topic selection |
 | [teacher_profile.md](prompts/teacher_profile.md) | Teaching voice and target-band rewrites |
 | [grading.md](prompts/grading.md) | Scoring, corrections and study notes |
 | [writing_hints.md](prompts/writing_hints.md) | Outlines, paraphrases and follow-up hints |
 
 When upgrading, WriteLab uses the English defaults for untouched legacy templates and carries edited templates over to the English filenames.
 
-Drafts, submissions and grades live in local SQLite storage. Quit WriteLab before backing up `writing.sqlite3`, `exam_generation.md` and `teacher_profile.md` from the application-support folder. Keep `ChatGPT/` and the separate `WriteLab-9Router/` folder on the Mac, as they can contain account credentials. Requests for generation, follow-up help or grading send the relevant task data to the selected GPT service. Grading also sends the essay.
+Drafts, submissions and grades live in local SQLite storage. Quit WriteLab and stop the web server before backing up `writing.sqlite3`, `exam_generation.md` and `teacher_profile.md` from the application-support folder. Keep `ChatGPT/` and the separate `WriteLab-9Router/` folder on the Mac, as they can contain account credentials. Requests for generation, follow-up help or grading send the relevant task data to the selected GPT service. Grading also sends the essay.
 
 ## Build the macOS app
 
@@ -111,4 +141,5 @@ Run the checks below from the project directory. The screenshot command prints t
 .venv/bin/python -m unittest discover -v
 .venv/bin/python -m tests.native
 .venv/bin/python -m tests.visual --showcase
+.venv/bin/python -m tests.visual --features
 ```

@@ -39,8 +39,10 @@ def example():
     result = Grade.model_validate({
         "scores": {c: dict(band=b, comment=m, advice=a) for c, (b, m, a) in scores.items()},
         "summary": "Hai quan điểm đã được tách rõ. Hãy phát triển thêm ví dụ, nêu lập trường sớm hơn và viết đủ 250 từ. Bản mẫu mở rộng các ý sẵn có.",
-        "issues": [dict(criterion=c, section=s, original=o, occurrence=1, replacement=r, explanation=e)
-                   for c, s, o, r, e in corrections],
+        "issues": [dict(label=label, criterion=c, section=s, original=o, occurrence=1,
+                        replacement=r, explanation=e)
+                   for label, (c, s, o, r, e) in zip(
+                       ("Unclear position", "Subject–verb agreement", "Vague wording", "Linking word"), corrections)],
         "rewrite": rewrite,
         "expressions": [
             {"kind": "word", "phrase": "commuters",

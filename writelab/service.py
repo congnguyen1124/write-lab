@@ -1,12 +1,13 @@
 """Application actions. Only network operations run off the Cocoa main thread."""
 import hashlib
+import json
 import secrets
 
 from .ai import PlanTutor, Tutor
-from .domain import INSTRUCTIONS, MODELS, ROOT, SECTIONS, Exam, UserError, preferences, words
+from .domain import INSTRUCTIONS, MODELS, ROOT, SECTIONS, TASK1_FORMATS, TASK2_FORMATS, ExternalEssay, UserError, preferences, read_exam, words
 from .plan import ChatGPT
 from .router_settings import RouterSettings
-from .storage import Store
+from .storage import Store, now_ms
 
 
 class Workspace:
@@ -22,6 +23,8 @@ class Workspace:
                       "teacher": (folder / "teacher_profile.md", ROOT / "prompts/teacher_profile.md")}
         legacy_templates = {
             "exam": ("tao_de.md", {
+                "1d3e0c8140a122da8f61bec21037e4bb9a4489d14d42421fc49e0b3b42f0ce15",
+                "523b47a32832986a9b0ba6d1f49ee20c85cc0e5a29fb321af24daea73bad50cd",
                 "fde9b6c4e48e2b122e922f2a5ca5500ac28a485695e1cc24fbe139c8baef5bb0",
             }),
             "teacher": ("giao_vien.md", {
@@ -30,9 +33,12 @@ class Workspace:
             }),
         }
         for kind, (path, default) in self.files.items():
-            if path.exists():
-                continue
             old_name, stock_digests = legacy_templates[kind]
+            if path.exists():
+                if kind == "exam" and not path.is_symlink() and hashlib.sha256(
+                        path.read_bytes()).hexdigest() in stock_digests:
+                    path.write_bytes(default.read_bytes())
+                continue
             legacy_path = folder / old_name
             content = default.read_bytes()
             if legacy_path.is_file():
@@ -44,6 +50,13 @@ class Workspace:
     def template(self, kind="exam"):
         path, default = self.files[kind]
         return (path if path.exists() else default).read_text(encoding="utf-8")
+
+    def appearance(self):
+        return self.store.pref("appearance", {"language": "vi", "theme": "light"})
+
+    def strings(self):
+        lang = self.appearance()["language"]
+        return json.loads((ROOT / "ui" / f"{lang}.json").read_text(encoding="utf-8"))
 
     def settings(self):
         config = self.store.config()
@@ -64,7 +77,7 @@ class Workspace:
             ready = bool(account and account["connected"] and account["plan"] and model)
         elif provider == "9router":
             model, ready = router["model"], router["ready"]
-        return {"target": config["target"], "model": model, "apiModel": config["model"],
+        return {**self.appearance(), "target": config["target"], "model": model, "apiModel": config["model"],
                 "models": MODELS, "keySource": source, "provider": provider, "ready": ready,
                 "profile": active, "profiles": profiles, "router": router}
 
@@ -104,8 +117,37 @@ class Workspace:
 
     def action(self, action, data):
         if action == "init":
-            return {"settings": self.settings(), "item": self.store.load(),
-                    "sections": SECTIONS, "instructions": INSTRUCTIONS}
+            return {"settings": self.settings(), "item": self.store.load(), "strings": self.strings(),
+                    "sections": SECTIONS, "instructions": INSTRUCTIONS, "essayFormats": TASK2_FORMATS}
+        if action == "sync":
+            return {"item": self.store.load(data["id"], activate=False), "settings": self.settings(),
+                    "strings": self.strings(), "intake": self.store.intake() if data.get("intake") else None}
+        if action == "appearance":
+            language, theme = data.get("language"), data.get("theme")
+            if language not in ("vi", "en") or theme not in ("light", "dark", "system"):
+                raise UserError("Tùy chọn giao diện không hợp lệ.")
+            self.store.set_pref("appearance", {"language": language, "theme": theme})
+            return {**self.appearance(), "strings": self.strings()}
+        if action == "intake":
+            if data:
+                prompt, essay = data["question"], data["essay"]
+                if len(prompt) > 8000 or len(essay) > 30000:
+                    raise UserError("Đề tối đa 8.000 ký tự và bài viết tối đa 30.000 ký tự.")
+                return self.store.save_intake(prompt, essay, data.get("revision"))
+            return self.store.intake()
+        if action == "importEssay":
+            question, answers = data["question"].strip(), data["answers"]
+            if not question or len(question) > 8000:
+                raise UserError("Vui lòng nhập đề Task 2, tối đa 8.000 ký tự.")
+            if (not isinstance(answers, list) or len(answers) != 4 or not all(isinstance(p, str) for p in answers)
+                    or not words(answers) or sum(map(len, answers)) > 30000):
+                raise UserError("Vui lòng nhập bài viết, tối đa 30.000 ký tự.")
+            title = " ".join(question.split())
+            if len(title) > 86:
+                title = title[:86].rsplit(" ", 1)[0] + "…"
+            exam = ExternalEssay(title=title, task2=question)
+            return self.store.create(exam, "external", "", practice_task="2", seed=answers,
+                                     clear_intake=True, intake_revision=data.get("revision"))
         if action == "getSettings":
             return self.settings()
         if action == "clearRouterKey":
@@ -158,25 +200,50 @@ class Workspace:
             return True
         if action == "timer":
             return self.store.timer(data["id"], data["mode"])
-        if action == "retake":
+        if action in ("retake", "rewrite"):
             original = self.store.load(data["id"])
-            if not original["timer"] or not original["timer"]["submitted"]:
+            task = seed = None
+            if action == "rewrite":
+                task = data["task"]
+                answers, _, _ = self.version(original, task, data)
+                if data.get("copy"):
+                    seed = answers
+            elif not original["timer"] or not original["timer"]["submitted"]:
                 raise UserError("Hãy kết thúc lượt thi hiện tại trước khi làm lại đề.")
-            hints = {task: entry.get("original", entry) for task, entry in original["hints"].items()}
-            return self.store.create(Exam.model_validate(original["exam"]), original["source"],
-                                     original["topic"], hints)
+            hints = {t: entry.get("original", entry) for t, entry in original["hints"].items()}
+            return self.store.create(read_exam(original), original["source"],
+                                     original["topic"], hints, practice_task=task, seed=seed)
         if action == "save":
             return self.store.save(**data)
         if action == "markNote":
             return self.store.mark_note(**data)
         if action == "load":
-            return self.store.load(data["id"])
+            return self.store.load(data.get("id"))
         if action == "history":
+            if data.get("task"):
+                return self.store.task_history(data["task"], data["query"], data.get("filter", "all"))
             return self.store.history(data["query"])
         if action == "demo":
             from .demo import example
             return example()
         raise UserError("Thao tác không được hỗ trợ.")
+
+    @staticmethod
+    def version(item, task, data):
+        """Resolve an exact version from this task. Never silently grade another draft."""
+        if task not in SECTIONS or "task" + task not in item["exam"]:
+            raise UserError("Hãy chọn đúng Task của bài viết.")
+        if data.get("grade_id") is not None:
+            for grade in item["grades"][task]:
+                if grade["id"] == data["grade_id"]:
+                    return grade["answers"], grade["elapsed_seconds"], now_ms()
+            raise UserError("Không tìm thấy lần chấm này của bài viết.")
+        if data.get("submitted"):
+            timer = item["timer"]
+            if not timer or not timer["snapshot"]:
+                raise UserError("Bài thi chưa kết thúc.")
+            return timer["snapshot"][task], item["elapsed"][task] or None, timer["submitted"]
+        return item["answers"][task], item["elapsed"][task] or None, now_ms()
 
     def prepare(self, action, data):
         prefs = self.settings()
@@ -204,17 +271,25 @@ class Workspace:
         if action == "generate":
             topic = data["topic"].strip()
             template = self.template()
-            kind = data["kind"]
-            if kind == "random":
-                kind = secrets.choice(["line", "bar", "table"])
-            if kind not in ("line", "bar", "table") or len(topic) > 800 or not 1 <= len(template.strip()) <= 12000:
-                raise UserError("Kiểm tra chủ đề, dạng biểu đồ và độ dài tệp tạo đề.")
-            recent = [x["title"] for x in self.store.history()[:8]]
+            mode, essay_kind = data.get("mode", "both"), data.get("essay_kind", "random")
+            if mode not in ("both", "task2") or essay_kind not in ("random", *TASK2_FORMATS):
+                raise UserError("Hãy kiểm tra chế độ luyện viết và dạng đề Task 2.")
+            kind = data.get("kind", "random")
+            if mode == "both" and kind == "random":
+                kind = secrets.choice(tuple(TASK1_FORMATS))
+            if (mode == "both" and kind not in TASK1_FORMATS) or len(topic) > 800 or not 1 <= len(template.strip()) <= 12000:
+                raise UserError("Kiểm tra chủ đề, dạng đề và độ dài tệp tạo đề.")
+            recent = self.store.recent_titles()
 
             def generate():
-                bundle = tutor().generate(template, topic, kind, recent, target, teacher)
-                if bundle.exam.chart.kind != kind:
-                    raise UserError("GPT trả về sai dạng biểu đồ đã chọn. Hãy thử tạo lại.")
+                if mode == "task2":
+                    bundle = tutor().generate_task2(template, topic, recent, target, teacher, essay_kind)
+                else:
+                    bundle = tutor().generate(template, topic, kind, recent, target, teacher, essay_kind)
+                    if bundle.exam.chart.kind != kind:
+                        raise UserError("GPT trả về sai dạng đề Task 1 đã chọn. Hãy thử tạo lại.")
+                if essay_kind != "random" and bundle.exam.essay_type.casefold() != TASK2_FORMATS[essay_kind].casefold():
+                    raise UserError("GPT trả về sai dạng đề Task 2 đã chọn. Hãy thử tạo lại.")
                 return bundle
 
             return generate, lambda bundle: self.store.create(
@@ -222,9 +297,11 @@ class Workspace:
         if action in ("grade", "hints"):
             item = self.store.load(data["id"])
             task = data["task"]
-            if task not in SECTIONS:
-                raise UserError("Hãy chọn Task 1 hoặc Task 2.")
-            exam = Exam.model_validate(item["exam"])
+            if task not in SECTIONS or "task" + task not in item["exam"]:
+                raise UserError("Bài này không có Task đã chọn.")
+            if item["source"] == "external" and action != "grade":
+                raise UserError("Đề tự nhập chỉ hỗ trợ chấm Task 2.")
+            exam = read_exam(item)
             if action == "hints":
                 question = data.get("question", "").strip()
                 if len(question) > 500:
@@ -236,12 +313,10 @@ class Workspace:
                 return hints, lambda result: self.store.save_hints(
                     item["id"], task, result, question, model, target)
 
-            source = item["answers"]
-            if data.get("submitted"):
-                if not item["timer"] or not item["timer"]["snapshot"]:
-                    raise UserError("Bài thi chưa kết thúc.")
-                source = item["timer"]["snapshot"]
-            answers = source[task]
+            if (data.get("grade_id") is None and not data.get("submitted")
+                    and data.get("revision", item["revision"]) != item["revision"]):
+                raise UserError("Bài viết đã đổi ở cửa sổ khác. Hãy mở lại bài trước khi chấm.")
+            answers, elapsed, sent_at = self.version(item, task, data)
             if not words(answers):
                 raise UserError("Hãy viết bài trước khi chấm.")
             if sum(map(len, answers)) > 30000:
@@ -249,5 +324,6 @@ class Workspace:
             def grade():
                 return tutor().grade(exam, task, answers, target, teacher)
 
-            return grade, lambda result: self.store.add_grade(item["id"], task, answers, result, target, model)
+            return grade, lambda result: self.store.add_grade(
+                item["id"], task, answers, result, target, model, elapsed, sent_at)
         raise UserError("Không hỗ trợ tác vụ này.")

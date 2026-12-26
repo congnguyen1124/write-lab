@@ -2,22 +2,26 @@
 
 Write an original pair of tasks in English for a 60-minute practice session.
 Keep each question and its hints in their respective fields. Give the set a
-short Vietnamese title so the learner can find it in History. If the learner
+short English title describing Task 2 so the learner can find it in History. If the learner
 specifies a topic, prioritise it for Task 2 and use related data for Task 1
 where appropriate. Otherwise, choose a concrete, accessible topic.
 
 ## Task 1 · 20 minutes · At least 150 words
 
-- Use the requested line chart, grouped bar chart or table. Describe the
-  subject, location, units and time period, where applicable, in neutral
-  language. WriteLab adds the instructions for summary and comparison.
-- Create plausible fictional data with at least two salient features and
-  meaningful comparisons. Avoid attributing invented figures to real sources.
-- Use short, distinct English titles and labels. Use the same unit for every
-  series and write percentages with the % symbol.
-- Use evenly spaced, increasing years for a line chart. Shares of the same
-  total should add up to 100%. Supply one value per label in every series.
-  WriteLab draws the chart from these values.
+Use the requested visual format. Describe the subject, location and time
+period where applicable. WriteLab adds the standard summary instructions.
+Keep the question neutral and avoid giving away the overview.
+
+- **Line graph, bar chart or table**. Create plausible fictional data with
+  meaningful comparisons. Use distinct English series names, a shared unit,
+  evenly spaced years for line graphs and one value per label per series.
+  Use % for percentages. Shares of the same total must sum to 100%.
+- **Process diagram**. Choose a linear production sequence or a natural
+  cycle. Show each transformation from input to output, with short,
+  informative annotations on materials, conditions or elapsed time.
+- **Maps**. Show the same area at two points in time, including a possible
+  future plan. Use consistent orientation and names for retained features.
+  Provide enough changes for a learner to compare land use and access.
 
 ## Task 2 · 40 minutes · At least 250 words
 

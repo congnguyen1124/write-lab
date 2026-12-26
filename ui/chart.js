@@ -1,5 +1,6 @@
 const colors=['#068c80','#526fd9','#ed9344','#ab59b1'];
-const kinds={line:'Biểu đồ đường',bar:'Biểu đồ cột',table:'Bảng số liệu'};
+const kinds={get line(){return tr('line');},get bar(){return tr('bar');},get table(){return tr('table');},
+  get process(){return tr('process');},get map(){return tr('map');}};
 const numberFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 const fmt=v=>numberFormat.format(v);
 const unitTitle=c=>`${esc(c.title)} (${esc(c.unit)})`;
@@ -7,7 +8,7 @@ function plotTable(c) {
   return `<div class="table-wrap"><table><thead><tr><th>${esc(c.unit)}</th>${c.series.map(s=>`<th>${esc(s.name)}</th>`).join('')}</tr></thead>
   <tbody>${c.labels.map((label,i)=>`<tr><th>${esc(label)}</th>${c.series.map(s=>`<td>${fmt(s.values[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
-function plotGraphic(c,big) {
+function plotGraphic(c,big,preview=false) {
   const count=c.labels.length, bars=c.kind==='bar';
   const max=Math.max(...c.series.flatMap(s=>s.values));
   const base=Math.pow(10,Math.floor(Math.log10(max/5)));
@@ -41,6 +42,7 @@ function plotGraphic(c,big) {
       svg+=s.values.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="4.6" fill="${colors[j]}" stroke="white" stroke-width="1.6"/>`).join('');
     }
   });
+  if(preview)return `<svg class="mini-graph" viewBox="0 0 ${width} ${height}">${svg}</svg>`;
   const dx=(x(1)-x(0))/2;
   svg+=labels.map((label,i)=>{
     const start=Math.max(0,x(i)-dx), end=Math.min(width,x(i)+dx);
@@ -48,15 +50,16 @@ function plotGraphic(c,big) {
     return `<rect tabindex="0" role="img" aria-label="${label}, ${esc(detail)}" class="hover-col" data-col="${i}" x="${start}" y="0" width="${end-start}" height="${height}" fill="transparent"/>`;
   }).join('');
   return `<div class="legend">${c.series.map((s,i)=>`<span><i style="--color:${colors[i]}"></i>${esc(s.name)}</span>`).join('')}</div>
-    <div class="plot-scroll"><svg class="graph" style="min-width:${Math.round(width*.76)}px" viewBox="0 0 ${width} ${height}" aria-label="${unitTitle(c)}">${svg}</svg></div>
+    <div class="plot-scroll"><svg class="graph" style="min-width:${width>540?Math.round(width*.72):0}px" viewBox="0 0 ${width} ${height}" aria-label="${unitTitle(c)}">${svg}</svg></div>
     <div class="tooltip" hidden></div>`;
 }
 function chartHTML(c, asTable=false, big=false) {
+  if(isDiagram(c))return diagramHTML(c,asTable,big);
   const tabular=c.kind==='table'||asTable;
   return `<div class="chart ${big?'big':''}">
-    <div class="chart-top"><strong>${unitTitle(c)}</strong>${big?'':button('zoom','expand','Phóng to hình', 'icon-btn',16)}</div>
+    <div class="chart-top"><strong>${unitTitle(c)}</strong>${big?'':button('zoom','expand',tr('enlarge'), 'icon-btn',16)}</div>
     ${tabular?plotTable(c):plotGraphic(c,big)}
-    ${c.kind==='table'?'':`<button class="link switch-plot" data-action="${big?'switchBig':'switchPlot'}">${icon(tabular?'chart':'table',15)} ${tabular?'Xem biểu đồ':'Xem bảng số liệu'}</button>`}
+    ${c.kind==='table'?'':`<button class="link switch-plot" data-action="${big?'switchBig':'switchPlot'}">${icon(tabular?'chart':'table',15)} ${tabular?tr('showChart'):tr('showTable')}</button>`}
   </div>`;
 }
 function chartHover(e){

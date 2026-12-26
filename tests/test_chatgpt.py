@@ -15,7 +15,7 @@ import httpx2
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
 
-from tests.test_writelab import grade_response
+from tests.test_writelab import grade_response, solo_response
 from writelab.chatgpt_auth import AUTH, DISCOVERY, DYNAMIC, ISSUER, JWKS, RESOURCE, SCOPES, TOKEN, authenticate
 from writelab.demo import sample_hints, sample_set
 from writelab.domain import UserError
@@ -106,7 +106,7 @@ class PlanServer:
         assert req["model"] in ("gpt-one", "gpt-two")
         fmt = req["text"]["format"]
         assert fmt["strict"] and fmt["type"] == "json_schema"
-        data = {"Grade": grade_response(), "Hints": sample_hints("1").model_dump(),
+        data = {"Task2Set": solo_response(), "Grade": grade_response(), "Hints": sample_hints("1").model_dump(),
                 "PracticeSet": sample_set().model_dump()}[fmt["name"]]
         events = [{"type": "response.output_text.delta", "delta": json.dumps(data)}]
         if self.mode == "limit":
@@ -137,6 +137,11 @@ class PlanTests(unittest.TestCase):
         finally:
             if hasattr(self.server, "thread"):
                 self.server.thread.join(3)
+
+    def test_plan_can_create_task2_only(self):
+        self.connect()
+        run, finish = self.w.prepare("generate", dict(topic="", mode="task2"))
+        self.assertEqual(finish(run())["exam"], solo_response()["exam"])
 
     def test_loopback_catalog_persistence_and_all_tutor_actions(self):
         self.assertEqual(self.w.settings()["provider"], "chatgpt")

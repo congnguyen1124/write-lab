@@ -2,7 +2,6 @@
 import fcntl
 import json
 import os
-import sqlite3
 import threading
 from pathlib import Path
 
@@ -12,37 +11,29 @@ import WebKit as W
 from Foundation import NSObject, NSURL
 from PyObjCTools import AppHelper
 
-from .domain import ROOT, UserError
-from .router_runtime import LOCAL
+from .bridge import HOME, JOBS, LINKS, UI, error_text, open_link, prepare_job
+from .domain import UserError
 from .service import Workspace
 from .vault import Vault
 
-UI = ROOT / "ui"
-HOME = Path.home() / "Library/Application Support/WriteLab"
-
-
-def error_text(exc):
-    if isinstance(exc, UserError):
-        return str(exc)
-    if isinstance(exc, (OSError, sqlite3.Error, UnicodeError)):
-        return "Không đọc hoặc ghi được dữ liệu. Kiểm tra thư mục WriteLab và dung lượng máy."
-    return f"Không hoàn thành được thao tác ({type(exc).__name__}). Hãy thử lại."
-
 
 def menu(app, delegate):
+    strings = delegate.workspace.strings()
     main = A.NSMenu.new()
     groups = [
         ("WriteLab", [
-            ("Cài đặt…", "preferences:", ","),
-            None, ("Ẩn WriteLab", "hide:", "h"),
-            ("Thoát WriteLab", "terminate:", "q"),
+            (strings["menuSettings"], "preferences:", ","),
+            None, (strings["menuHide"], "hide:", "h"),
+            (strings["menuQuit"], "terminate:", "q"),
         ]),
-        ("Bài viết", [("Tạo đề mới…", "createExam:", "n"), ("Lưu bài", "saveDraft:", "s"),
-                     ("Lịch sử", "showHistory:", "y"), None, ("Đóng cửa sổ", "performClose:", "w")]),
-        ("Chỉnh sửa", [("Hoàn tác", "undo:", "z"), ("Làm lại", "redo:", "Z"), None,
-                       ("Cắt", "cut:", "x"), ("Sao chép", "copy:", "c"),
-                       ("Dán", "paste:", "v"), ("Chọn tất cả", "selectAll:", "a")]),
-        ("Cửa sổ", [("Thu nhỏ", "performMiniaturize:", "m"), ("Thu phóng", "performZoom:", "")]),
+        (strings["menuEssay"], [(strings["menuCreate"], "createExam:", "n"), (strings["saveEssay"], "saveDraft:", "s"),
+                     (strings["history"], "showHistory:", "y"), None, (strings["menuClose"], "performClose:", "w")]),
+        (strings["menuEdit"], [(strings["menuUndo"], "undo:", "z"), (strings["menuRedo"], "redo:", "Z"), None,
+                       (strings["menuCut"], "cut:", "x"), (strings["copy"], "copy:", "c"),
+                       (strings["menuPaste"], "paste:", "v"), (strings["menuAll"], "selectAll:", "a"), None,
+                       (strings["menuFind"], "findPage:", "f"), (strings["menuNext"], "findNext:", "g"),
+                       (strings["menuPrev"], "findPrevious:", "G")]),
+        (strings["menuWindow"], [(strings["menuMin"], "performMiniaturize:", "m"), (strings["menuZoom"], "performZoom:", "")]),
     ]
     for title, entries in groups:
         group = main.addItemWithTitle_action_keyEquivalent_(title, None, "")
@@ -54,7 +45,7 @@ def menu(app, delegate):
                 continue
             name, selector, key = entry
             item = sub.addItemWithTitle_action_keyEquivalent_(name, selector, key)
-            if selector in ("preferences:", "createExam:", "saveDraft:", "showHistory:"):
+            if selector in ("preferences:", "createExam:", "saveDraft:", "showHistory:", "findPage:", "findNext:", "findPrevious:"):
                 item.setTarget_(delegate)
     app.setMainMenu_(main)
 
@@ -68,6 +59,7 @@ class Desktop(NSObject):
 
     def applicationDidFinishLaunching_(self, notification):
         self.workspace = Workspace(getattr(self, "folder", HOME), Vault())
+        self.apply_display()
         screen = A.NSScreen.mainScreen().visibleFrame().size
         size = min(1440, screen.width - 36), min(930, screen.height - 60)
         style = (A.NSWindowStyleMaskTitled | A.NSWindowStyleMaskClosable |
@@ -92,6 +84,13 @@ class Desktop(NSObject):
         if not getattr(self, "background_test", False):
             self.window.makeKeyAndOrderFront_(None)
             A.NSApp.activateIgnoringOtherApps_(True)
+
+    @objc.python_method
+    def apply_display(self):
+        menu(A.NSApp, self)
+        name = {"dark": A.NSAppearanceNameDarkAqua, "light": A.NSAppearanceNameAqua}.get(
+            self.workspace.appearance()["theme"])
+        A.NSApp.setAppearance_(A.NSAppearance.appearanceNamed_(name) if name else None)
 
     def webView_decidePolicyForNavigationAction_decisionHandler_(self, view, action, callback):
         url = action.request().URL()
@@ -143,18 +142,11 @@ class Desktop(NSObject):
         ident = None
         try:
             ident, action, data = json.loads(message.body())
-            if action in ("generate", "grade", "hints", "login", "logout", "refreshModels",
-                          "routerModels", "routerProbe", "routerStart", "routerStop"):
+            if action in JOBS:
                 if self.job is not None:
                     raise UserError("Hãy đợi yêu cầu hiện tại hoàn tất.")
-                if action.startswith("router"):
-                    self.run_job(ident, *self.workspace.router_job(action, data))
-                elif action in ("login", "logout", "refreshModels"):
-                    cancel = threading.Event()
-                    self.login_cancel = cancel if action == "login" else None
-                    self.run_job(ident, *self.workspace.connection(action, data, self.open_authorization, cancel))
-                else:
-                    self.run_job(ident, *self.workspace.prepare(action, data))
+                self.login_cancel = threading.Event() if action == "login" else None
+                self.run_job(ident, *prepare_job(self.workspace, action, data, self.open_authorization, self.login_cancel))
             elif action == "cancel":
                 if self.job is not None:
                     if self.login_cancel is not None:
@@ -163,15 +155,8 @@ class Desktop(NSObject):
                         self.send(self.job, error="Đã dừng chờ. Yêu cầu đã gửi vẫn có thể được tính vào mức sử dụng.")
                         self.job = None
                 self.send(ident, True)
-            elif action == "routerDashboard":
-                if not self.workspace.router.runtime.running:
-                    raise UserError("Hãy bật 9Router trên Mac trước.")
-                url = NSURL.URLWithString_(LOCAL.removesuffix("/v1") + "/dashboard")
-                self.send(ident, A.NSWorkspace.sharedWorkspace().openURL_(url))
-            elif action in ("keyPage", "usagePage"):
-                url = NSURL.URLWithString_("https://platform.openai.com/api-keys" if action == "keyPage"
-                                           else "https://chatgpt.com/settings/usage")
-                self.send(ident, A.NSWorkspace.sharedWorkspace().openURL_(url))
+            elif action in LINKS:
+                self.send(ident, open_link(self.workspace, action, self.open_authorization))
             elif action == "copy":
                 board = A.NSPasteboard.generalPasteboard()
                 board.clearContents()
@@ -180,7 +165,10 @@ class Desktop(NSObject):
                 self.closing = False
                 A.NSApp.replyToApplicationShouldTerminate_(bool(data["ok"]))
             else:
-                self.send(ident, self.workspace.action(action, data))
+                result = self.workspace.action(action, data)
+                if action == "appearance":
+                    self.apply_display()
+                self.send(ident, result)
         except Exception as exc:
             self.send(ident, error=error_text(exc))
 
@@ -215,6 +203,15 @@ class Desktop(NSObject):
 
     def saveDraft_(self, sender):
         self.shortcut("save")
+
+    def findPage_(self, sender):
+        self.shortcut("find")
+
+    def findNext_(self, sender):
+        self.shortcut("findNext")
+
+    def findPrevious_(self, sender):
+        self.shortcut("findPrevious")
 
     def showHistory_(self, sender):
         self.shortcut("history")
@@ -254,7 +251,6 @@ def run(delegate_class=Desktop, folder=None):
     delegate = delegate_class.alloc().init()
     if folder:
         delegate.folder = folder
-    menu(app, delegate)
     app.setDelegate_(delegate)
     try:
         AppHelper.runEventLoop()

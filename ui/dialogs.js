@@ -1,51 +1,101 @@
-let templateData, draftRequest={topic:'',kind:'random'}, afterSettings='', templateKind='exam';
+const newRequest=()=>({topic:'',kind:'random',mode:'both',essay_kind:'random'});
+let templateData, draftRequest=newRequest(), afterSettings='', templateKind='exam';
 function dialog(title,body,actions='',size=''){
+  pageFind.close(false);hideDetail();
   if($('#toast'))document.body.append($('#toast'));
   modal.onmousedown=null;
   modal.className=size;
-  modal.innerHTML=`<div class="dialog-title"><h2 id="dialog-title">${esc(title)}</h2>${busy?'':button('close','close','Đóng')}</div>
+  modal.innerHTML=`<div class="dialog-title"><h2 id="dialog-title">${esc(title)}</h2>${busy?'':button('close','close',tr('close'))}</div>
     <div class="dialog-body">${body}</div>${actions?`<div class="dialog-actions">${actions}</div>`:''}`;
   if(!modal.open)modal.showModal();
+  trackWriting();
   modal.querySelector('[autofocus]')?.focus();
 }
 function closeDialog(){
+  pageFind.close(false);
   const t=$('#toast');
   if(t)document.body.append(t);
   modal.close();
-  modal.innerHTML='';
+  modal.innerHTML='';trackWriting();
 }
 modal.addEventListener('cancel',e=>{e.preventDefault();if(!busy)closeDialog();});
 function buttons(action,label,back='close',glyph=''){
-  return `<button class="secondary" data-action="${back}">${back==='close'?'Hủy':'Quay lại'}</button><button class="primary" data-action="${action}">${glyph?icon(glyph,17):''}${esc(label)}</button>`;
+  return `<button class="secondary" data-action="${back}">${back==='close'?tr('cancel'):tr('back')}</button><button class="primary" data-action="${action}">${glyph?icon(glyph,17):''}${esc(label)}</button>`;
 }
 function targetOptions(){
   return Array.from({length:17},(_,i)=>9-i*.5).map(b=>`<option value="${b}" ${b===settings.target?'selected':''}>${asBand(b)}</option>`).join('');
 }
 function newDialog(){
-  const values=[['random','Ngẫu nhiên'],['line','Biểu đồ đường'],['bar','Biểu đồ cột'],['table','Bảng số liệu']];
-  dialog('Tạo đề mới',`<p class="help first">GPT tạo cả hai Task và chuẩn bị sẵn gợi ý cho từng Task. Đồng hồ 60 phút dùng chung cho cả hai Task, chạy liên tục từ khi bạn bấm Bắt đầu hoặc nhập bài.</p>
-    <label>Chủ đề hoặc yêu cầu riêng <span class="subtle">· Không bắt buộc</span>
-    <textarea id="topic" autofocus rows="3" maxlength="800" placeholder="Ví dụ: Social – tác động của mạng xã hội đến tình bạn. Task 2 dạng thảo luận hai quan điểm.">${esc(draftRequest.topic)}</textarea></label>
-    <label>Dạng đề Task 1<select id="kind">${values.map(([k,label])=>`<option value="${k}" ${draftRequest.kind===k?'selected':''}>${label}</option>`).join('')}</select></label>
-    <button class="link" data-action="template:new">${icon('file',16)}Chỉnh hướng dẫn tạo đề (.md)${icon('arrow',15)}</button>
-    <p class="help">${settings.ready?esc(selectedName())+' · '+billingLabel()+' · Một lượt cho cả đề và gợi ý.':'Chọn ChatGPT, 9Router hoặc API Key để tạo đề.'}</p>`,
-    buttons('generate',settings.ready?'Tạo đề':'Kết nối GPT','close','spark'));
+  if(!essayFormats){
+    dialog(tr('newTest'),`<p class="help first">${tr('serverUpgrade')}</p>`, '', 'compact');
+    return;
+  }
+  const options=(formats,selected)=>[['random',tr('random')],...Object.entries(formats)].map(([k,label])=>
+    `<option value="${k}" ${selected===k?'selected':''}>${esc(label)}</option>`).join('');
+  dialog(tr('newTest'),`<div class="segments test-mode" role="group" aria-label="${tr('practiceMode')}">
+      <button type="button" data-mode="both">${icon('book',17)} Task 1 + Task 2</button>
+      <button type="button" data-mode="task2">${icon('pen',17)} ${tr('soloMode')}</button>
+    </div>
+    <p class="help first" id="mode-help" aria-live="polite"></p>
+    <label>${tr('topic')} <span class="subtle">${tr('optional')}</span>
+    <textarea id="topic" autofocus rows="3" maxlength="800" placeholder="${tr('topicHint')}">${esc(draftRequest.topic)}</textarea></label>
+    <div class="format-fields">
+      <label id="task1-format">${tr('chartType')}<select id="kind">${options(kinds,draftRequest.kind)}</select></label>
+      <label>${tr('essayType')}<select id="essay-kind">${options(essayFormats,draftRequest.essay_kind)}</select></label>
+    </div>
+    <p class="help" id="kind-help" aria-live="polite" hidden></p>
+    <p class="help essay-example" id="essay-help" lang="en" aria-live="polite" hidden></p>
+    <button class="link" data-action="template:new">${icon('file',16)}${tr('examLink')}${icon('arrow',15)}</button>
+    <p class="help">${settings.ready?esc(selectedName())+' · '+billingLabel()+` ${tr('singleRequest')}`:tr('newConnect')}</p>`,
+    buttons('generate',settings.ready?tr('create'):tr('connect'),'close','spark'),'new-exam');
+  const kind=$('#kind'),help=$('#kind-help'),modes=$$('.test-mode button');
+  function changeMode(mode){
+    const solo=mode==='task2';
+    for(const b of modes){
+      const active=b.dataset.mode===mode;
+      b.classList.toggle('selected',active);
+      b.setAttribute('aria-pressed',String(active));
+    }
+    $('#mode-help').textContent=tr(solo?'soloHelp':'newHelp');
+    $('#task1-format').hidden=solo;
+    kind.disabled=solo;
+    kind.onchange();
+    const action=$('[data-action="generate"]');
+    if(settings.ready)action.innerHTML=icon('spark',17)+tr(solo?'createSolo':'create');
+  }
+  kind.onchange=()=>{
+    help.hidden=kind.disabled||!['process','map'].includes(kind.value);
+    help.textContent=help.hidden?'':tr(kind.value+'Help');
+  };
+  const essay=$('#essay-kind'),example=$('#essay-help');
+  essay.onchange=()=>{
+    example.hidden=essay.value==='random';
+    example.textContent=example.hidden?'':tr('stem_'+essay.value);
+  };
+  essay.onchange();
+  for(const b of modes)b.onclick=()=>changeMode(b.dataset.mode);
+  changeMode(draftRequest.mode);
 }
-function gradeDialog(submitted=false){
+let sourceGrade=null;
+function gradeDialog(submitted=false,gradeId=null){
+  sourceGrade=gradeId;
+  const earlier=gradeId!=null?item.grades[task].find(g=>g.id===gradeId):null;
+  if(gradeId!=null&&!earlier)throw new Error(tr('missingEssay'));
   gradeSubmitted=submitted;
-  const n=total((submitted?item.timer.snapshot:item.answers)[task]), min=taskMin(task);
-  if(!n){toast('Hãy viết hoặc nhập bài trước khi chấm.',true);$('.fields textarea').focus();return;}
+  const n=total(earlier?earlier.answers:(submitted?item.timer.snapshot:item.answers)[task]), min=taskMin(task);
+  if(!n){toast(tr('writeFirst'),true);$('.fields textarea,#external-essay')?.focus();return;}
   if(!settings.ready){showSettings('grade');return;}
-  dialog('Chấm Task '+task+(submitted?' · Bài đã nộp':item.timer?.submitted?' · Bản hiện tại':''),`<p>Bài có <b>${n} từ</b>. GPT sẽ chấm theo ${task==='1'?'TA':'TR'}, CC, LX và GR, lập bảng ghi chú lỗi, từ vựng và ngữ pháp rồi viết lại bài hướng tới band <b>${asBand(settings.target)}</b>.</p>
-    ${n<min?`<p class="callout">Bài còn thiếu ${min-n} từ so với yêu cầu. Bạn vẫn có thể chấm bản hiện tại.</p>`:''}
-    <p class="help">Gửi riêng Task ${task} tới ${esc(selectedName())} · ${billingLabel()}. Điểm chỉ dùng để luyện tập. Lần chấm này sẽ được lưu lại.</p>`,
-    buttons('doGrade','Chấm bài','close','spark'),'compact');
+  dialog((earlier?`${tr('regradeTask')} `:`${tr('gradeTask')} `)+task+(earlier?' · '+dateLabel(earlier.created):submitted?` ${tr('submittedTag')}`:item.timer?.submitted?` ${tr('currentTag')}`:''),`<p>${earlier?`${tr('keepVersions')} `:''}${tr('essayLength')} <b>${n} ${tr('words')}</b>${tr('rubricIntro')} ${task==='1'?'TA':'TR'}${tr('rubricDetails')} <b>${asBand(settings.target)}</b>.</p>
+    ${n<min?`<p class="callout">${tr('shortBy')} ${min-n} ${tr('shortNotice')}</p>`:''}
+    <p class="help">${tr('sendTask')} ${task} ${tr('to')} ${esc(selectedName())} · ${billingLabel()}${tr('gradeNote')}</p>`,
+    buttons('doGrade',earlier?tr('regrade'):tr('gradeEssay'),'close','spark'),'compact');
 }
 function zoom(){
   dialog(kinds[activeExam().chart.kind],chartHTML(activeExam().chart,bigTable,true),'','wide');
 }
 function captureNew(){
-  if($('#topic'))draftRequest={topic:$('#topic').value,kind:$('#kind').value};
+  if($('#topic'))draftRequest={topic:$('#topic').value,kind:$('#kind').value,
+    mode:$('.test-mode .selected').dataset.mode,essay_kind:$('#essay-kind').value};
 }
 let backTo='';
 async function editTemplate(from){
@@ -54,33 +104,33 @@ async function editTemplate(from){
   captureNew();
   templateData=await rpc('template',{kind:templateKind});
   const teacher=templateKind==='teacher';
-  dialog(teacher?'Phong cách giáo viên':'Hướng dẫn tạo đề',`<p class="help first">${teacher?'Hồ sơ này được dùng cho cả gợi ý và chấm bài. Chỉnh giọng văn, cách nối ý và những cụm từ bạn muốn luyện.':'Nội dung này được gửi kèm mỗi lần tạo đề. Bạn có thể chỉnh trực tiếp bằng trình soạn thảo Markdown.'}</p>
-    <textarea id="template" maxlength="12000" spellcheck="false" aria-label="Nội dung Markdown">${esc(templateData.text)}</textarea>
+  dialog(teacher?tr('teacher'):tr('examRules'),`<p class="help first">${teacher?tr('teacherHelp'):tr('promptHelp')}</p>
+    <textarea id="template" maxlength="12000" spellcheck="false" aria-label="${tr('markdown')}">${esc(templateData.text)}</textarea>
     <p class="file-path">${esc(templateData.path)}</p>
-    <button class="link" data-action="restoreTemplate">${icon('history',15)}Khôi phục nội dung mặc định</button>`,
-    buttons('saveTemplate','Lưu hướng dẫn','backTemplate'),'large');
+    <button class="link" data-action="restoreTemplate">${icon('history',15)}${tr('restore')}</button>`,
+    buttons('saveTemplate',tr('savePrompt'),'backTemplate'),'large');
 }
 function pasteDialog(){
-  dialog('Nhập cả bài viết',`<p class="help first">Dán bài bằng tiếng Anh. Tách 4 đoạn bằng dòng trống. Thứ tự gồm ${sections[task].join(', ')}. Nội dung mới sẽ thay các ô của Task ${task}.</p><textarea id="paste" lang="en" writingsuggestions="false" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" rows="10" autofocus placeholder="Dán nội dung vào đây…"></textarea>`,
-    buttons('doPaste','Chia vào 4 ô'),'large');
+  dialog(tr('importText'),`<p class="help first">${tr('pasteHelp')} ${sections[task].join(', ')}${tr('overwrite')} ${task}.</p><textarea id="paste" lang="en" writingsuggestions="false" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" rows="10" autofocus placeholder="${tr('pasteHere')}"></textarea>`,
+    buttons('doPaste',tr('split')),'large');
 }
 async function aiAction(action){
-  if(hintRequest){toast('Đang lấy gợi ý. Vui lòng chờ phản hồi hoặc dừng yêu cầu đó trước.',true);return;}
+  if(hintRequest){toast(tr('hintBusy'),true);return;}
   await flush();
   busy=true;
-  const grading=action==='grade';
-  dialog(grading?'Đang chấm Task '+task:'Đang tạo đề và gợi ý',`<div class="loading"><span class="spinner"></span>${esc(settings.model)} đang xử lý…</div><p class="help">${grading?'Bài đã được lưu trên máy.':'Cả hai Task sẽ mở khi đã có đủ ý tưởng và cách diễn đạt lại đề.'} Khi dừng chờ, yêu cầu đã gửi vẫn có thể được tính vào mức sử dụng.</p>`,
-    '<button class="secondary" data-action="cancel">Dừng chờ</button>','compact');
+  const grading=action==='grade',solo=draftRequest.mode==='task2';
+  dialog(grading?`${tr('grading')} `+task:tr('generating'),`<div class="loading"><span class="spinner"></span>${esc(settings.model)} ${tr('working')}</div><p class="help">${grading?tr('localSaved'):tr(solo?'readySolo':'readyHelp')} ${tr('cancelUsage')}</p>`,
+    `<button class="secondary" data-action="cancel">${tr('stop')}</button>`,'compact');
   try{
-    const result=await rpc(action,grading?{id:item.id,task,submitted:gradeSubmitted}:draftRequest);
+    const result=await rpc(action,grading?{id:item.id,task,revision:item.revision,submitted:gradeSubmitted,grade_id:sourceGrade}:draftRequest);
     closeDialog();
-    useItem(result,grading?task:'1');
+    useItem(result,grading?task:result.current);
     if(grading)review();
-    else{draftRequest={topic:'',kind:'random'};renderWrite();toast('Đã tạo đề và gợi ý cho cả hai Task.');}
+    else{draftRequest=newRequest();renderWrite();toast(tr(solo?'createdSolo':'created'));}
   }catch(e){
     busy=false;
     if(planFailure(e))return;
-    if(grading)gradeDialog(gradeSubmitted);else newDialog();
+    if(grading)gradeDialog(gradeSubmitted,sourceGrade);else newDialog();
     fail(e);
   }finally{busy=false;}
 }
@@ -91,17 +141,17 @@ async function dialogAction(act,a){
     case 'settings':showSettings();break;
     case 'keyPage':await rpc('keyPage');break;
     case 'goal':
-      dialog('Band mục tiêu',`<label>Band cho bài viết lại<select id="target">${targetOptions()}</select></label><p class="help">Áp dụng từ lần chấm tiếp theo. Điểm bài gốc được đánh giá độc lập với mục tiêu.</p>`,buttons('saveGoal','Lưu mục tiêu'),'compact');break;
+      dialog(tr('bandTarget'),`<label>${tr('rewriteTarget')}<select id="target">${targetOptions()}</select></label><p class="help">${tr('targetHelp')}</p>`,buttons('saveGoal',tr('saveTarget')),'compact');break;
     case 'saveGoal':case 'saveSettings':await savePreferences(act==='saveSettings');break;
     case 'provider':draftProvider=a;settingsForm();break;
     case 'login':case 'addAccount':case 'refreshModels':case 'logout':await accountAction(act);break;
     case 'usagePage':await rpc('usagePage');break;
     case 'welcomeDone':settingsForm();break;
     case 'askLogout':
-      dialog('Đăng xuất ChatGPT?', '<p>Ngắt phiên trên Mac này. Bài viết và điểm vẫn được giữ. WriteLab không tự chuyển sang API Key.</p>',
-        buttons('logout','Đăng xuất','welcomeDone'),'compact');break;
+      dialog(tr('logoutTitle'), `<p>${tr('logoutHelp')}</p>`,
+        buttons('logout',tr('signOut'),'welcomeDone'),'compact');break;
     case 'clearKey':
-      dialog('Xóa API key?',`<p>Gỡ key ${settings.keySource==='session'?'khỏi phiên này':'khỏi macOS Keychain'}. Bài viết và kết quả vẫn được giữ.</p>`,buttons('confirmClear','Xóa key','backSettings'),'compact');break;
+      dialog(tr('removeKeyTitle'),`<p>${tr('removeKey')} ${settings.keySource==='session'?tr('fromSession'):tr('fromKeychain')}${tr('keepEssays')}</p>`,buttons('confirmClear',tr('deleteKey'),'backSettings'),'compact');break;
     case 'backSettings':settingsForm();break;
     case 'confirmClear':updateSettings(await rpc('clearKey'));settingsForm();break;
     case 'new':newDialog();break;
@@ -122,17 +172,17 @@ async function dialogAction(act,a){
       const text=$('#paste').value.trim();
       let paras=text.split(/\n\s*\n/);
       if(paras.length===1)paras=text.split(/\n/);
-      if(paras.length!==4||!paras.every(s=>s.trim()))throw new Error('Cần đúng 4 đoạn. Hãy kiểm tra lại các dòng trống.');
+      if(paras.length!==4||!paras.every(s=>s.trim()))throw new Error(tr('fourParagraphs'));
       item.answers[task]=paras.map(p=>p.trim());
       touch(true);await startExam();closeDialog();renderWrite();await flush();break;
     }
     case 'keep':
       if(demo||!tried.size)return;
-      dialog('Dùng bản đã sửa?',`<p>Thay nội dung đang viết của Task ${task} bằng bài gốc đã áp dụng ${tried.size} thay đổi. Phần chỉnh tay chưa chấm trong bản nháp sẽ bị thay thế. Các lần chấm trước vẫn được giữ.</p>`,
-        buttons('confirmKeep','Dùng bản sửa'),'compact');break;
+      dialog(tr('useCorrection'),`<p>${tr('replaceDraft')} ${task} ${tr('applyChanges')} ${tried.size} ${tr('replaceHelp')}</p>`,
+        buttons('confirmKeep',tr('useRevision')),'compact');break;
     case 'confirmKeep':
       if(demo||!tried.size)return;
       item.answers[task]=revisedAnswers();touch(true);await flush();
-      closeDialog();renderWrite();toast('Đã lưu phiên bản mới vào bản nháp.');break;
+      closeDialog();renderWrite();toast(tr('revisionSaved'));break;
   }
 }

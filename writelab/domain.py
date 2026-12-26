@@ -73,12 +73,124 @@ class Chart(Strict):
         return self
 
 
+TASK1_FORMATS = {"line": "Line Graph", "bar": "Bar Chart", "table": "Table",
+                 "process": "Process Diagram", "map": "Maps"}
+
+
+def _single_kind(schema):
+    # Use the same enum representation as the multi-value chart kinds.
+    schema["enum"] = [schema.pop("const")]
+
+
+class ProcessStage(Strict):
+    label: str
+    detail: str
+    icon: Literal["collect", "transport", "wash", "heat", "cool", "grind", "mix", "filter",
+                  "dry", "store", "package", "press", "water", "sun", "grow", "inspect",
+                  "factory", "recycle", "cloud", "power"]
+
+    @model_validator(mode="after")
+    def check_text(self):
+        if len(self.label) > 38 or len(self.detail) > 90:
+            raise ValueError("stage label or detail too long")
+        return self
+
+
+class ProcessDiagram(Strict):
+    kind: Literal["process"] = Field(json_schema_extra=_single_kind)
+    title: str
+    cyclic: bool
+    stages: list[ProcessStage] = Field(min_length=5, max_length=10)
+
+    @model_validator(mode="after")
+    def check_stages(self):
+        if len(self.title) > 110 or len({s.label.casefold() for s in self.stages}) != len(self.stages):
+            raise ValueError("invalid title or duplicate stages")
+        return self
+
+
+class Site(Strict):
+    name: str
+    symbol: Literal["houses", "apartments", "school", "shops", "factory", "park", "woods",
+                    "farmland", "sports", "parking", "station", "pond", "office", "public", "vacant"]
+
+    @field_validator("name")
+    @classmethod
+    def short_name(cls, value):
+        if len(value) > 26 or "\n" in value:
+            raise ValueError("use a short site name")
+        return value
+
+
+class MapPlan(Strict):
+    period: str
+    north_west: Site
+    north: Site
+    north_east: Site
+    south_west: Site
+    south: Site
+    south_east: Site
+    west_junction: Literal["north", "south", "both", "none"]
+    east_junction: Literal["north", "south", "both", "none"]
+
+
+class MapDiagram(Strict):
+    kind: Literal["map"] = Field(json_schema_extra=_single_kind)
+    title: str
+    main_road: str
+    southern_edge: Literal["river", "coast", "railway", "none"]
+    before: MapPlan
+    after: MapPlan
+
+    @model_validator(mode="after")
+    def check_plans(self):
+        if len(self.title) > 110 or len(self.main_road) > 32:
+            raise ValueError("map label too long")
+        if (self.before.period.casefold() == self.after.period.casefold()
+                or max(len(self.before.period), len(self.after.period)) > 28):
+            raise ValueError("two distinct periods required")
+        years = (self.before.period, self.after.period)
+        if all(re.fullmatch(r"[0-9]{4}", y) for y in years) and years[0] >= years[1]:
+            raise ValueError("map periods out of order")
+        positions = ("north_west", "north", "north_east", "south_west", "south", "south_east")
+        changes = sum(getattr(self.before, pos).name.casefold() != getattr(self.after, pos).name.casefold()
+                      for pos in positions)
+        if changes < 2:
+            raise ValueError("not enough visible changes between maps")
+        return self
+
+
 class Exam(Strict):
     title: str
     task1: str
-    chart: Chart
+    chart: Chart | ProcessDiagram | MapDiagram
     task2: str
     essay_type: str
+
+
+TASK2_FORMATS = {
+    "opinion": "Opinion",
+    "discussion": "Discussion",
+    "advantages": "Advantages and Disadvantages",
+    "outweigh": "Do the Advantages Outweigh the Disadvantages?",
+    "problems": "Problems and Solutions",
+    "two_part": "Two-part Question",
+    "development": "Positive or Negative Development",
+}
+
+
+class Task2Exam(Strict):
+    """A generated, timed essay prompt. There is no dummy Task 1."""
+    title: str
+    task2: str
+    essay_type: str
+
+
+class ExternalEssay(Strict):
+    """A user-provided Task 2 prompt, with no generated Task 1 or chart."""
+    title: str
+    task2: str
+    essay_type: str = "Custom essay"
 
 
 class Criterion(Strict):
@@ -102,6 +214,7 @@ class Scores(Strict):
 
 
 class Issue(Strict):
+    label: str
     criterion: Literal["TA", "CC", "LX", "GR"]
     section: Literal["Introduction", "Overview", "Body 1", "Body 2", "Conclusion"]
     original: str
@@ -159,6 +272,21 @@ class PracticeSet(Strict):
         }
 
 
+class Task2Set(Strict):
+    exam: Task2Exam
+    task2_hints: Hints
+
+    def entries(self, model, target):
+        return {"2": {"result": self.task2_hints.model_dump(), "question": "", "model": model, "target": target}}
+
+
+def read_exam(record):
+    if record["source"] == "external":
+        return ExternalEssay.model_validate(record["exam"])
+    schema = Exam if "task1" in record["exam"] else Task2Exam
+    return schema.model_validate(record["exam"])
+
+
 class Grade(Strict):
     scores: Scores
     summary: str
@@ -212,7 +340,7 @@ def preferences(model, target, allowed=MODELS):
 
 
 SAMPLE = Exam(
-    title="Đi lại trong thành phố",
+    title="Cycling or Public Transport?",
     task1="The line graph below shows the percentage of commuters who travelled to work by bicycle in three European cities between 2000 and 2020.",
     chart=Chart(
         kind="line", title="Commuters travelling by bicycle", unit="%",

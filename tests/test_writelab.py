@@ -8,9 +8,10 @@ import httpx2
 import openai
 from pydantic import ValidationError
 
+from tests.diagrams import diagram_set
 from writelab.ai import Tutor
 from writelab.demo import example, sample_hints, sample_set
-from writelab.domain import Chart, Grade, MODELS, SAMPLE, UserError, half_band, preferences, words
+from writelab.domain import Chart, Exam, Grade, MODELS, SAMPLE, TASK1_FORMATS, TASK2_FORMATS, UserError, half_band, preferences, words
 from writelab.service import Workspace
 from writelab.storage import Store
 
@@ -22,6 +23,13 @@ def grade_response():
     for issue in data["issues"]:
         del issue["offset"], issue["index"]
     return data
+
+
+def solo_response(essay_type="Discussion"):
+    question = sample_set().exam
+    return {"exam": {"title": "Cycling and public transport", "task2": question.task2,
+                     "essay_type": "Discussion" if essay_type == "random" else essay_type},
+            "task2_hints": sample_hints("2").model_dump()}
 
 
 def fake_response(payload):
@@ -44,6 +52,12 @@ class MockTutor(Tutor):
             if data["text"]["format"]["name"] == "Hints":
                 task = json.loads(data["input"])["task"][-1]
                 return fake_response(sample_hints(task).model_dump())
+            payload = json.loads(data["input"])
+            if data["text"]["format"]["name"] == "Task2Set":
+                return fake_response(solo_response(payload["requested_essay_type"]))
+            kind = payload.get("requested_kind")
+            if kind in ("process", "map"):
+                return fake_response(diagram_set(kind).model_dump())
             return fake_response(sample_set().model_dump())
         self.client = openai.OpenAI(api_key="local-test-key", max_retries=0,
              http_client=openai.DefaultHttpxClient(transport=httpx2.MockTransport(handle)))
@@ -58,6 +72,23 @@ class MemoryVault:
 
 
 class DomainTests(unittest.TestCase):
+    def test_process_and_map_validation(self):
+        process = diagram_set("process").exam.model_dump()
+        process["chart"]["cyclic"] = False
+        self.assertFalse(Exam.model_validate(process).chart.cyclic)
+        process["chart"]["stages"] = process["chart"]["stages"][:4]
+        with self.assertRaises(ValidationError):
+            Exam.model_validate(process)
+        for bad in ({"period": "1995"}, {"period": "2000"}, {"east_junction": "left"},
+                    {"north": {"name": "School", "symbol": "<svg>"}}):
+            data = diagram_set("map").exam.model_dump()
+            data["chart"]["after"].update(bad)
+            with self.assertRaises(ValidationError):
+                Exam.model_validate(data)
+        data["chart"]["after"] = dict(data["chart"]["before"], period="2026")
+        with self.assertRaises(ValidationError):
+            Exam.model_validate(data)
+
     def test_grade_can_have_no_errors_but_still_teaches(self):
         response = grade_response()
         response["issues"] = []
@@ -129,8 +160,11 @@ class WorkspaceTests(unittest.TestCase):
     def test_search_history_and_persistence(self):
         new, finish = self.w.prepare("generate", {"kind": "line", "topic": "Social"})
         item = finish(new())
-        self.assertEqual(len(self.w.store.history("di lai thanh pho")), 2)
+        self.assertEqual(len(self.w.store.history("cycling public transport")), 2)
+        self.w.store.create(SAMPLE.model_copy(update={"title": "Đi lại trong thành phố"}), "sample", "")
+        self.assertEqual(len(self.w.store.history("di lai thanh pho")), 1)
         self.assertEqual(len(self.w.store.history("social")), 1)
+        self.w.store.load(item["id"])
         item["answers"]["1"][0] = "My bicycle text"
         draft = dict(test_id=item["id"], revision=0, current="1", answers=item["answers"], elapsed={"1": 10, "2": 0})
         self.assertEqual(self.w.action("save", draft), 1)
@@ -141,7 +175,114 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(restored.load()["answers"]["1"][0], "My bicycle text")
         self.assertEqual(len(restored.history("My bicycle text")), 1)
         self.assertEqual(restored.history("%'; DROP TABLE tests;")[0:1], [])
-        self.assertEqual(len(restored.history()), 2)
+        self.assertEqual(len(restored.history()), 3)
+
+    def test_separate_task_histories_and_immutable_retry(self):
+        store = self.w.store
+        original = store.load()
+        original["answers"]["1"][0] = "The first chart answer."
+        original["answers"]["2"][0] = "Public transit funding."
+        store.save(1, 0, original["answers"], {"1": 613, "2": 204}, "2")
+        work, finish = self.w.prepare("grade", {"id": 1, "task": "1"})
+        graded = finish(work())
+        first = graded["grades"]["1"][0]
+        self.assertEqual(first["elapsed_seconds"], 613)
+        self.assertFalse(store.task_history("2", "first chart answer"))
+        self.assertFalse(store.task_history("1", "transit funding"))
+        self.assertEqual(store.task_history("1")[0]["chart"], original["exam"]["chart"])
+        self.assertFalse(store.task_history("2", status="grade"))
+        self.assertEqual(store.task_history("2", status="draft")[0]["versions"][0]["count"], 3)
+        original["answers"]["1"][0] = "New draft."
+        store.save(1, 1, original["answers"], {"1": 700, "2": 204}, "1")
+        params = {"id": 1, "task": "1", "grade_id": first["id"]}
+        for action in ("rewrite", "grade"):
+            with self.assertRaises(UserError):
+                (self.w.action if action=="rewrite" else self.w.prepare)(action, dict(params, task="2"))
+        work, finish = self.w.prepare("grade", params)
+        new = finish(work())
+        self.assertEqual(new["grades"]["1"][0]["answers"], first["answers"])
+        self.assertEqual(new["grades"]["1"][0]["elapsed_seconds"], 613)
+        self.assertEqual(new["answers"]["1"][0], "New draft.")
+        copy = self.w.action("rewrite", dict(params, copy=True))
+        self.assertIsNone(copy["timer"])
+        self.assertEqual(copy["answers"]["1"], first["answers"])
+        self.assertFalse(copy["grades"]["1"])
+        self.assertEqual(copy["exam"], original["exam"])
+        self.assertEqual(copy["hints"], original["hints"])
+        blank = self.w.action("rewrite", params)
+        self.assertFalse(any(blank["answers"]["1"]))
+        history = store.task_history("1")
+        self.assertEqual(len(history), 1)
+        self.assertEqual(len(history[0]["versions"]), 5)
+        self.assertEqual(len(store.task_history("2")[0]["versions"]), 1)
+        self.assertEqual(store.load(1)["answers"], original["answers"])
+
+    def test_submitted_snapshot_is_searchable_beside_new_draft(self):
+        store = self.w.store
+        item = store.load()
+        store.timer(1, "start")
+        item["answers"]["2"][1] = "Original argument"
+        store.save(1, 0, item["answers"], item["elapsed"], "2")
+        store.timer(1, "submit")
+        item["answers"]["2"][1] = "Later revision"
+        store.save(1, 1, item["answers"], item["elapsed"], "2")
+        versions = store.task_history("2", "original argument")[0]["versions"]
+        self.assertCountEqual([v["kind"] for v in versions], ["draft", "submitted"])
+        new = self.w.action("rewrite", dict(id=1, task="2", submitted=True, copy=True))
+        self.assertEqual(new["answers"]["2"][1], "Original argument")
+        self.assertEqual(store.load(1)["answers"]["2"][1], "Later revision")
+
+    def test_external_task_two_has_no_chart_timer_or_practice_side_effect(self):
+        original = self.w.store.load()
+        before = self.w.store.timer(1, "start")
+        question = "Should the state invest in rail? Give reasons."
+        answers = ["A full response.", "First reason.", "Second reason.", "Conclusion."]
+        for malformed in (dict(question="", answers=answers), dict(question=question, answers=[""]*4)):
+            with self.assertRaises(UserError):
+                self.w.action("importEssay", malformed)
+        self.w.action("intake", dict(question=question, essay="A draft"))
+        self.assertEqual(self.w.action("intake", {})["essay"], "A draft")
+        item = self.w.action("importEssay", dict(question=question, answers=answers))
+        self.assertEqual(self.w.action("intake", {})["essay"], "")
+        self.assertNotIn("chart", item["exam"])
+        self.assertNotIn("task1", item["exam"])
+        self.assertNotIn(item["exam"]["title"], self.w.store.recent_titles())
+        self.assertEqual(item["current"], "2")
+        self.assertFalse(item["timer"])
+        self.assertFalse(item["hints"])
+        self.assertFalse(self.w.store.task_history("1", "rail"))
+        self.assertTrue(self.w.store.task_history("2", "rail")[0]["external"])
+        with self.assertRaises(UserError):
+            self.w.prepare("grade", {"id": item["id"], "task": "1"})
+        with patch.object(MockTutor, "request", return_value=Grade.model_validate(grade_response())) as request:
+            work, finish = self.w.prepare("grade", {"id": item["id"], "task": "2"})
+            report = finish(work())
+            payload = request.call_args.args[2]
+            self.assertEqual(payload["question"], question)
+            self.assertEqual(list(payload["sections"].values()), answers)
+            self.assertNotIn("chart", payload)
+        self.assertEqual(report["grades"]["2"][0]["answers"], answers)
+        self.assertIsNone(report["overall"])
+        self.assertEqual(self.w.store.load()["id"], original["id"])
+        self.assertEqual(self.w.store.load()["timer"], before)
+
+    def test_appearance_and_translations_are_independent_of_provider(self):
+        import re
+        from writelab.domain import ROOT
+        provider = self.w.store.pref("provider")
+        vi = self.w.strings()
+        selected = self.w.action("appearance", dict(language="en", theme="dark"))
+        self.assertEqual(vi.keys(), selected["strings"].keys())
+        for file in (ROOT / "ui").glob("*.js"):
+            for key in re.findall(r"\btr\('([A-Za-z0-9_]+)'\)", file.read_text()):
+                self.assertIn(key, vi, str(file))
+        self.assertEqual(self.w.store.pref("provider"), provider)
+        reopened = Workspace(self.path, MemoryVault(), MockTutor)
+        self.addCleanup(reopened.store.db.close)
+        self.assertEqual(reopened.appearance(), {"theme": "dark", "language": "en"})
+        self.assertEqual(reopened.strings()["practice"], "Practice")
+        with self.assertRaises(UserError):
+            self.w.action("appearance", dict(language="../en", theme="light"))
 
     def test_multiple_grades_keep_snapshots_and_weights(self):
         store = self.w.store
@@ -270,6 +411,92 @@ class WorkspaceTests(unittest.TestCase):
         self.assertNotIn("Student draft", str(calls[0][1]))
         self.assertNotIn("chart", calls[0][1])
         self.assertEqual(calls[0][1]["learner_question"], "Prompt text")
+
+    def test_diagram_generation_hints_grading_history_and_retake(self):
+        for kind in ("process", "map"):
+            with self.subTest(kind=kind):
+                run, finish = self.w.prepare("generate", {"kind": kind, "topic": "Urban life"})
+                saved = finish(run())
+                expected = diagram_set(kind).exam.chart.model_dump()
+                self.assertEqual(saved["exam"]["chart"], expected)
+                self.assertEqual(set(saved["hints"]), {"1", "2"})
+                saved["answers"]["1"][0] = "My draft."
+                self.w.store.save(saved["id"], saved["revision"], saved["answers"], saved["elapsed"], "1")
+                for action, result in (("hints", sample_hints("1")), ("grade", Grade.model_validate(grade_response()))):
+                    with patch.object(MockTutor, "request", return_value=result) as request:
+                        run, finish = self.w.prepare(action, {"id": saved["id"], "task": "1"})
+                        finish(run())
+                    _, instructions, payload, _ = request.call_args.args
+                    self.assertEqual(payload["chart"], expected)
+                    self.assertIn("chart.kind = " + kind, instructions)
+                history = self.w.store.task_history("1", expected["title"])[0]
+                self.assertEqual(history["kind"], TASK1_FORMATS[kind])
+                self.assertEqual(history["chart"], expected)
+                self.w.store.timer(saved["id"], "start")
+                self.w.store.timer(saved["id"], "submit")
+                fresh = self.w.action("retake", {"id": saved["id"]})
+                self.assertEqual(fresh["exam"], saved["exam"])
+                self.assertFalse(fresh["grades"]["1"])
+
+    def test_standalone_task2_saved_hinted_graded_and_reopened(self):
+        before = self.w.store.task_history("1")
+        run, finish = self.w.prepare("generate", dict(topic="Urban transport", mode="task2", essay_kind="discussion"))
+        item = finish(run())
+        self.assertEqual(item["current"], "2")
+        self.assertEqual(set(item["hints"]), {"2"})
+        self.assertEqual(item["exam"], solo_response()["exam"])
+        self.assertEqual(self.w.store.task_history("1"), before)
+        self.assertTrue(self.w.store.task_history("2", "Urban transport"))
+        for action in ("hints", "grade"):
+            with self.assertRaises(UserError):
+                self.w.prepare(action, {"id": item["id"], "task": "1"})
+        start = 8000
+        with patch("writelab.storage.now_ms", return_value=start):
+            timer = self.w.store.timer(item["id"], "start")
+            self.assertEqual(timer["deadline"], start + 40 * 60000)
+            item["answers"]["2"][0] = "My essay about public transport."
+            self.w.store.save(item["id"], 0, item["answers"], item["elapsed"], "2")
+        self.assertEqual(self.w.store.timer(item["id"])["snapshot"]["2"], item["answers"]["2"])
+        for action in ("hints", "grade"):
+            run, finish = self.w.prepare(action, {"id": item["id"], "task": "2", "submitted": True})
+            finish(run())
+        reopened = self.w.store.load(item["id"])
+        self.assertEqual(len(reopened["grades"]["2"]), 1)
+        self.assertIsNone(reopened["overall"])
+        for action in ("retake", "rewrite"):
+            copy = self.w.action(action, {"id": item["id"], "task": "2", "copy": True})
+            self.assertEqual(copy["exam"], item["exam"])
+            self.assertEqual(copy["current"], "2")
+            self.assertIsNone(copy["timer"])
+            self.assertEqual(copy["answers"]["2"], item["answers"]["2"] if action == "rewrite" else [""] * 4)
+
+    def test_task2_question_formats_and_schema(self):
+        for key, label in TASK2_FORMATS.items():
+            with self.subTest(key=key), patch.object(MockTutor, "request", autospec=True, side_effect=Tutor.request) as request:
+                run, finish = self.w.prepare("generate", {"topic": "Education", "mode": "task2", "essay_kind": key})
+                self.assertEqual(finish(run())["exam"]["essay_type"], label)
+                _, schema, instructions, payload, _ = request.call_args.args
+                self.assertNotIn("chart", json.dumps(schema.model_json_schema()))
+                self.assertIn(label, instructions)
+                self.assertEqual(payload["requested_essay_type"], label)
+                self.assertEqual(request.call_count, 1)
+        with self.assertRaises(UserError):
+            self.w.prepare("generate", dict(topic="", mode="task2", essay_kind="bad"))
+        with patch.object(MockTutor, "request", return_value=sample_set()):
+            run, finish = self.w.prepare("generate", dict(topic="", mode="both", kind="line", essay_kind="opinion"))
+            with self.assertRaises(UserError):
+                finish(run())
+
+    def test_random_diagram_and_reject_mismatched_response(self):
+        with patch("writelab.service.secrets.choice", return_value="map") as choose:
+            run, finish = self.w.prepare("generate", {"kind": "random", "topic": ""})
+            self.assertEqual(set(choose.call_args.args[0]), {"process", "map", "line", "bar", "table"})
+            self.assertEqual(finish(run())["exam"]["chart"]["kind"], "map")
+        with patch.object(MockTutor, "request", return_value=sample_set()):
+            run, finish = self.w.prepare("generate", {"kind": "process", "topic": ""})
+            with self.assertRaises(UserError):
+                finish(run())
+        self.assertEqual(len(self.w.store.history()), 2)
 
     def test_ready_on_creation_reopen_and_retake(self):
         self.w.action("settings", {"model": MODELS[1], "target": 7.5})

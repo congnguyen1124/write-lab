@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <title>WriteLab</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,8 +14,13 @@
 <dialog id="modal" aria-labelledby="dialog-title"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="icons.js"></script>
+<script src="diagrams.js"></script>
 <script src="chart.js"></script>
+<script src="locale.js"></script>
+<script src="browser.js"></script>
 <script src="app.js"></script>
+<script src="external.js"></script>
+<script src="history.js"></script>
 <script src="exam.js"></script>
 <script src="hints.js"></script>
 <script src="notes.js"></script>
@@ -22,5 +28,6 @@
 <script src="router.js"></script>
 <script src="connection.js"></script>
 <script src="dialogs.js"></script>
+<script src="find.js"></script>
 </body>
 </html>

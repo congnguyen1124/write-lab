@@ -8,10 +8,12 @@ from unittest.mock import MagicMock, patch
 
 import httpx2
 
-from tests.test_writelab import grade_response
+from tests.diagrams import diagram_set
+from tests.test_writelab import grade_response, solo_response
 from writelab.demo import sample_hints, sample_set
 from writelab.domain import UserError
 from writelab.desktop import claim_window
+from writelab.router_runtime import RouterRuntime
 from writelab.router import RouterTutor, endpoint, is_gpt
 from writelab.service import Workspace
 
@@ -41,8 +43,11 @@ class FakeRouter:
         fmt = body["response_format"]["json_schema"]
         assert fmt["strict"] and fmt["schema"]["additionalProperties"] is False
         assert [m["role"] for m in body["messages"]] == ["system", "user"]
-        data = {"Grade": grade_response(), "PracticeSet": sample_set().model_dump(),
+        data = {"Task2Set": solo_response(), "Grade": grade_response(), "PracticeSet": sample_set().model_dump(),
                 "Hints": sample_hints("1").model_dump(), "Probe": {"status": "OK"}}[fmt["name"]]
+        kind = json.loads(body["messages"][1]["content"]).get("requested_kind")
+        if fmt["name"] == "PracticeSet" and kind in ("process", "map"):
+            data = diagram_set(kind).model_dump()
         content = "{}" if self.bad_json else "```json\n" + json.dumps(data) + "\n```"
         return httpx2.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": content}}]})
 
@@ -65,6 +70,31 @@ class RouterTests(unittest.TestCase):
     def run_job(self, action, data):
         work, finish = self.w.router_job(action, data) if action.startswith("router") else self.w.prepare(action, data)
         return finish(work())
+
+    def test_web_and_app_share_only_a_managed_router(self):
+        first, second = RouterRuntime(self.folder), RouterRuntime(self.folder)
+        first.server.parent.mkdir(parents=True)
+        first.server.touch()
+        (self.folder / "node-path").touch()
+        proc = MagicMock(pid=9876)
+        proc.poll.return_value = None
+        self.addCleanup(first.stop)
+        self.addCleanup(second.stop)
+        with patch.object(first, "_launch", side_effect=lambda: setattr(first, "process", proc)):
+            first.start()
+        with patch.object(second, "_owns_listener", return_value=True) as verify:
+            second.start()
+            verify.assert_called_once_with("9876")
+        self.assertTrue(second.shared)
+        second.stop()
+        proc.terminate.assert_not_called()
+        self.assertTrue(first.running)
+        first.stop()
+        proc.terminate.assert_called_once()
+        with patch.object(second, "_launch", side_effect=UserError("port busy")):
+            with self.assertRaises(UserError):
+                second.start()
+        self.assertIsNone(second.lease)
 
     def test_second_copy_reuses_window_then_releases_lock(self):
         with patch("writelab.desktop.A.NSRunningApplication") as applications:
@@ -96,6 +126,25 @@ class RouterTests(unittest.TestCase):
         self.assertNotIn("IELTS", self.server.calls[1].content.decode())
         self.assertNotIn("sensitive-test-key", self.server.calls[1].content.decode())
         self.assertEqual(self.w.settings()["provider"], "chatgpt")
+
+    def test_router_generates_only_task2(self):
+        self.w.action("settings", self.config)
+        item = self.run_job("generate", dict(topic="Social", mode="task2", essay_kind="discussion"))
+        self.assertEqual(item["exam"], solo_response()["exam"])
+        self.assertEqual(set(item["hints"]), {"2"})
+        self.assertEqual(len(self.server.calls), 1)
+
+    def test_router_can_create_and_grade_processes_and_maps(self):
+        self.w.action("settings", self.config)
+        for kind in ("process", "map"):
+            item = self.run_job("generate", {"kind": kind, "topic": ""})
+            visual = diagram_set(kind).exam.chart.model_dump()
+            self.assertEqual(item["exam"]["chart"], visual)
+            item["answers"]["1"][0] = "My report"
+            self.w.store.save(item["id"], 0, item["answers"], item["elapsed"], "1")
+            self.run_job("grade", {"id": item["id"], "task": "1"})
+            messages = json.loads(self.server.calls[-1].content)["messages"]
+            self.assertEqual(json.loads(messages[1]["content"])["chart"], visual)
 
     def test_full_workflow_uses_selected_router_and_no_openai_key(self):
         result = self.w.action("settings", self.config)

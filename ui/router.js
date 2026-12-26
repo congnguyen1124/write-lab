@@ -4,49 +4,49 @@ function routerForm(){
   const r=settings.router;
   const local=r.local&&r.installed;
   routerChoices=[...r.models];
-  dialog('Cài đặt',`${providerTabs()}
+  dialog(tr('settings'),`${displayControls()}${providerTabs()}
     <div class="router-box">
-      <div class="router-line"><label class="router-location">Máy chủ
+      <div class="router-line"><label class="router-location">${tr('server')}
         <select id="router-location">
-          <option value="local" ${local?'selected':''} ${r.installed?'':'disabled'}>Trên Mac · WriteLab${r.installed?'':' (chưa cài)'}</option>
-          <option value="custom" ${local?'':'selected'}>9Router có sẵn</option>
+          <option value="local" ${local?'selected':''} ${r.installed?'':'disabled'}>${tr('localServer')}${r.installed?'':` ${tr('notInstalled')}`}</option>
+          <option value="custom" ${local?'':'selected'}>${tr('existingRouter')}</option>
         </select></label>
         <div class="router-actions" id="router-controls">
-          <button class="secondary" data-action="routerStart">Mở Dashboard ↗</button>
-          <button class="link danger" id="router-stop" data-action="routerStop" ${r.running?'':'hidden'}>Dừng</button>
+          <button class="secondary" data-action="routerStart">${tr('dashboard')}</button>
+          <button class="link danger" id="router-stop" data-action="routerStop" ${r.running?'':'hidden'}>${tr('stopServer')}</button>
         </div>
       </div>
-      <label id="router-host-label">Địa chỉ API
+      <label id="router-host-label">${tr('endpoint')}
         <input id="router-base" value="${esc(r.base)}" spellcheck="false" autocorrect="off" autocomplete="off" placeholder="https://router.example.com/v1">
       </label>
-      <small id="router-local-tip">Chạy tại 127.0.0.1:20128. Kết nối nguồn GPT trong Dashboard → Providers.</small>
-      <label>API key của 9Router <span class="subtle">· Nếu máy chủ yêu cầu</span>
+      <small id="router-local-tip">${tr('localHelp')}</small>
+      <label>${tr('routerKey')} <span class="subtle">${tr('ifRequired')}</span>
         <input id="router-key" type="password" autocomplete="off" autocorrect="off" spellcheck="false"></label>
       <div class="router-key-options">
-        <label class="checkbox"><input type="checkbox" id="router-persist" checked>Lưu vào macOS Keychain</label>
-        <button id="router-forget" class="link danger" data-action="routerForget">Gỡ key đã lưu</button>
+        <label class="checkbox"><input type="checkbox" id="router-persist" checked>${tr('storeKey')}</label>
+        <button id="router-forget" class="link danger" data-action="routerForget">${tr('forget')}</button>
       </div>
     </div>
     <div class="router-model-row">
-      <label class="router-combo">Model GPT <span class="subtle" id="router-count"></span>
-        <div class="router-input"><input id="model" value="${esc(r.model)}" placeholder="Tìm hoặc nhập mã model GPT" spellcheck="false" autocorrect="off" autocomplete="off"
-           role="combobox" aria-label="Model GPT" aria-controls="router-results" aria-expanded="false">
-           <button class="icon-btn" data-action="routerList" aria-label="Xem danh sách model">${icon('down',16)}</button></div>
+      <label class="router-combo">${tr('model')} <span class="subtle" id="router-count"></span>
+        <div class="router-input"><input id="model" value="${esc(r.model)}" placeholder="${tr('searchModels')}" spellcheck="false" autocorrect="off" autocomplete="off"
+           role="combobox" aria-label="${tr('model')}" aria-controls="router-results" aria-expanded="false">
+           <button class="icon-btn" data-action="routerList" aria-label="${tr('showModels')}">${icon('down',16)}</button></div>
       </label>
-      <label>Band mục tiêu<select id="target">${targetOptions()}</select></label>
+      <label>${tr('bandTarget')}<select id="target">${targetOptions()}</select></label>
     </div>
-    <div id="router-results" role="listbox" aria-label="Danh sách model 9Router" hidden></div>
+    <div id="router-results" role="listbox" aria-label="${tr('routerList')}" hidden></div>
     <div class="router-actions">
-      <button class="primary" data-action="routerModels">${icon('history',16)}Tải model</button>
-      <button class="secondary" data-action="routerProbe" title="Gửi một yêu cầu kiểm tra ngắn, có thể tính phí">Thử model</button>
-      <button class="link" id="router-cancel" data-action="cancel" hidden>Dừng chờ</button>
+      <button class="primary" data-action="routerModels">${icon('history',16)}${tr('loadModels')}</button>
+      <button class="secondary" data-action="routerProbe" title="${tr('probeHelp')}">${tr('testModel')}</button>
+      <button class="link" id="router-cancel" data-action="cancel" hidden>${tr('stop')}</button>
     </div>
     <div id="router-message" role="status"></div>
-    <p class="help">Tải danh sách không xác nhận quyền sử dụng. Thử model gửi một câu kiểm tra, có thể tính phí. Khi chấm, bài viết đi qua 9Router và nhà cung cấp bạn chọn.</p>
+    <p class="help">${tr('routerHelp')}</p>
     <div class="profile-links">
-      <button class="link" data-action="template:teacher">${icon('book',16)}Phong cách giáo viên (.md)${icon('arrow',15)}</button>
-      <button class="link" data-action="template:settings">${icon('file',16)}Chỉnh hướng dẫn tạo đề (.md)${icon('arrow',15)}</button>
-    </div>`,buttons('saveSettings',afterSettings?'Lưu và tiếp tục':'Lưu cài đặt'),'connection-dialog router-dialog');
+      <button class="link" data-action="template:teacher">${icon('book',16)}${tr('teacherLink')}${icon('arrow',15)}</button>
+      <button class="link" data-action="template:settings">${icon('file',16)}${tr('examLink')}${icon('arrow',15)}</button>
+    </div>`,buttons('saveSettings',afterSettings?tr('saveContinue'):tr('saveSettings')),'connection-dialog router-dialog');
   $('#target').value=String(draftTarget);
   $('#target').onchange=e=>draftTarget=Number(e.target.value);
   const location=$('#router-location'),base=$('#router-base'),key=$('#router-key'),model=$('#model');
@@ -57,7 +57,7 @@ function routerForm(){
     $('#router-host-label').hidden=managed;
     if(managed)base.value='http://127.0.0.1:20128/v1';
     const same=managed===r.local&&base.value.trim()===r.base;
-    key.placeholder=same&&r.hasKey?'Để trống để giữ key đã lưu':'Nhập key riêng của 9Router';
+    key.placeholder=same&&r.hasKey?tr('retainKey'):tr('enterRouterKey');
     $('#router-forget').hidden=!same||!r.keyMode;
     if(changed){
       key.value='';
@@ -96,7 +96,7 @@ function routerCloseList(){
   routerFocus=-1;
 }
 function routerCount(){
-  $('#router-count').textContent=routerChoices.length?'· '+routerChoices.length+' lựa chọn':'';
+  $('#router-count').textContent=routerChoices.length?'· '+routerChoices.length+` ${tr('choices')}`:'';
 }
 function routerList(query){
   const results=$('#router-results');
@@ -105,7 +105,7 @@ function routerList(query){
   routerFocus=-1;
   results.innerHTML=routerChoices.map((m,i)=>m.toLowerCase().includes(needle)?
     `<button role="option" aria-selected="${m===$('#model').value}" data-action="routerPick:${i}">${esc(m)}</button>`:'').join('')
-    ||'<small>Không có trong danh sách. Bạn có thể nhập mã GPT đầy đủ.</small>';
+    ||`<small>${tr('unlisted')}</small>`;
   results.hidden=false;
   $('#model').setAttribute('aria-expanded','true');
   results.scrollIntoView({block:'nearest'});
@@ -128,13 +128,13 @@ async function routerAction(act,a){
     routerMessage('');routerCloseList();return;
   }
   if(act==='routerForget'){
-    dialog('Gỡ key của 9Router?', '<p>Key được gỡ khỏi WriteLab trên máy này. Kết nối của nhà cung cấp trong Dashboard vẫn được giữ.</p>',buttons('routerClear','Gỡ key','backSettings'),'compact');
+    dialog(tr('removeRouterKey'), `<p>${tr('routerRemoveHelp')}</p>`,buttons('routerClear',tr('removeKey'),'backSettings'),'compact');
     return;
   }
   if(act==='routerClear'){
     updateSettings(await rpc('clearRouterKey'));routerForm();return;
   }
-  if(hintRequest){toast('Hãy đợi yêu cầu đang chạy hoàn tất.',true);return;}
+  if(hintRequest){toast(tr('waitActive'),true);return;}
   const data=routerData();
   routerCloseList();
   busy=true;
@@ -143,20 +143,20 @@ async function routerAction(act,a){
   const cancel=$('#router-cancel');
   cancel.hidden=!['routerModels','routerProbe'].includes(act);
   cancel.disabled=false;
-  routerMessage({routerStart:'Đang mở 9Router trên Mac…',routerStop:'Đang dừng 9Router…',
-                 routerModels:'Đang tải model GPT…',routerProbe:'Đang gửi yêu cầu thử. Không gửi bài viết…'}[act]);
+  routerMessage({routerStart:tr('startingServer'),routerStop:tr('stoppingServer'),
+                 routerModels:tr('loadingModels'),routerProbe:tr('probing')}[act]);
   try{
     const result=await rpc(act,act==='routerStart'||act==='routerStop'?{}:data);
     if(act==='routerModels'){
       routerChoices=result;routerCount();
-      routerMessage('Đã tải '+result.length+' model GPT. Chọn đúng nguồn bạn đã kết nối trong Providers.','success');
+      routerMessage(`${tr('loaded')} `+result.length+` ${tr('providerHint')}`,'success');
       routerList('');
     }else if(act==='routerProbe'){
-      routerMessage('Đã nhận JSON hợp lệ từ '+data.model+'. Bấm Lưu cài đặt để sử dụng.','success');
+      routerMessage(`${tr('validResponse')} `+data.model+tr('saveToUse'),'success');
     }else if(act==='routerStart'){
-      if(!await rpc('routerDashboard'))throw new Error('Không mở được trình duyệt. Truy cập http://127.0.0.1:20128/dashboard.');
-      routerMessage('Dashboard đã mở. Chọn Providers để kết nối GPT, sau đó bấm Tải model.','success');
-    }else routerMessage('Đã dừng 9Router trên Mac. Router sẽ bật lại khi bạn gửi yêu cầu qua kết nối này.');
+      if(!await rpc('routerDashboard'))throw new Error(tr('browserError'));
+      routerMessage(tr('dashboardOpened'),'success');
+    }else routerMessage(tr('serverStopped'));
   }catch(e){routerMessage(e.message,'warning');}
   finally{
     busy=false;

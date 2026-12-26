@@ -10,8 +10,11 @@ in the relevant fields. Limit the response to ideas and prompt paraphrases.
 - Give a brief Vietnamese reminder in focus about what the learner needs to
   answer.
 - In ideas, give three short Vietnamese labels and a concrete way to develop
-  each idea. For Task 1, suggest an overview and ways to group the figures
-  in Body 1 and Body 2. Check the values against the data and avoid invented
+  each idea. For Task 1, suggest an overview and two body paragraph groups.
+  For numerical visuals, verify the figures. For a process, identify its
+  start and end or cycle, then group consecutive stages into phases.
+  For maps, group changes by area or type, noting unchanged landmarks,
+  access routes and the correct tense for any proposed work. Avoid invented
   causes. For Task 2, suggest a position or approach and two arguments,
   each with an explanation and example. Cover all parts of the question
   and avoid invented statistics, studies and sources.

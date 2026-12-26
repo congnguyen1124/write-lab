@@ -19,7 +19,8 @@ def check():
     if "RS256" not in jwt.algorithms.get_default_algorithms():
         raise RuntimeError("Missing OpenID signature support")
     for name in ("ui/index.html", "ui/style.css", "ui/logo.svg", "ui/icons.js",
-                 "ui/app.js", "ui/review.js", "ui/dialogs.js", "ui/chart.js",
+                 "ui/locale.js", "ui/vi.json", "ui/en.json", "ui/history.js", "ui/find.js", "ui/external.js",
+                 "ui/app.js", "ui/browser.js", "ui/review.js", "ui/dialogs.js", "ui/chart.js", "ui/diagrams.js",
                  "ui/hints.js", "ui/exam.js", "ui/notes.js", "ui/connection.js", "ui/router.js", "prompts/exam_generation.md", "prompts/grading.md",
                  "prompts/teacher_profile.md", "prompts/writing_hints.md"):
         if not (ROOT / name).is_file():
